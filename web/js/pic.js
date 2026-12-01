@@ -1052,9 +1052,24 @@ async function tabRundown() {
           <button class="btn" onclick="rdSalin(this)">Salin</button>
         </div>
         <p class="small muted">Rundown hari ini akan diganti dengan salinan (sebagai draft), lalu bisa diedit.</p>
-      </div>` : ''}`);
+      </div>` : ''}
+      <div class="card">
+        <h3>📄 Unduh rundown (PDF)</h3>
+        <div class="row" style="flex-wrap:wrap">
+          <button class="btn" onclick="rdPdf(this, false)">⬇ Hari ini</button>
+          <button class="btn" onclick="rdPdf(this, true)">⬇ Semua hari</button>
+        </div>
+        <p class="small muted">Berisi rundown yang sudah disimpan (draft & terbit). Simpan dulu bila ada perubahan.</p>
+      </div>`);
     rdRender();
   } catch (e) { errBox(v, e); }
+}
+
+function rdPdf(btn, semua) {
+  busy(btn, async () => {
+    const r = await call('rundownPdf', { id_batch: C.batch.id_batch, id_hari: semua ? '' : C.idHari });
+    simpanFile(r.nama, r.data, 'application/pdf');
+  }, 'Menyiapkan…');
 }
 
 function rdRender() {

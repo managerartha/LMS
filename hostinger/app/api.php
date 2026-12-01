@@ -37,7 +37,7 @@ const ROUTES = [
   'berkasKirimUlang' => 'pic', 'berkasRekap' => 'pic',
   'berkasItemList' => 'admin', 'berkasItemSimpan' => 'admin', 'berkasItemHapus' => 'admin', 'jembatanSimpan' => 'admin', 'jembatanCek' => 'admin', 'lokasiDariTeks' => 'pic', 'pesertaList' => 'pic', 'pesertaTambah' => 'pic', 'pesertaUbah' => 'pic',
   'pesertaResetDevice' => 'pic', 'pesertaAktif' => 'pic', 'monitor' => 'pic', 'absenSetStatus' => 'pic', 'absenFoto' => 'pic',
-  'rundownGet' => 'pic', 'rundownSimpan' => 'pic', 'rundownSalin' => 'pic', 'materiList' => 'pic', 'materiTambah' => 'pic',
+  'rundownGet' => 'pic', 'rundownPdf' => 'pic', 'rundownSimpan' => 'pic', 'rundownSalin' => 'pic', 'materiList' => 'pic', 'materiTambah' => 'pic',
   'materiHapus' => 'pic', 'dokList' => 'pic', 'dokTambah' => 'pic', 'dokUbah' => 'pic', 'dokPilihLaporan' => 'pic', 'dokHapus' => 'pic',
   'ttdSaya' => 'pic', 'ttdSayaSimpan' => 'pic', 'laporanList' => 'pic', 'laporanBuat' => 'pic', 'openingData' => 'pic', 'laporanSimpanPratinjau' => 'pic', 'laporanUnduh' => 'pic',
   'infoLaporanGet' => 'pic', 'infoLaporanSimpan' => 'pic',

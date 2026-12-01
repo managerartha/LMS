@@ -629,3 +629,9 @@ Skema versi 16: tabel baru `survei`, `survei_isi`, `keluhan` (data lama tidak te
 - **Laporan tanpa absensi**: menu Laporan → *Isi laporan*: **Semua (dengan absensi)** / **Tanpa absensi** (data `tanpa_absen`).
   Laporan resmi tanpa bagian laporan absensi peserta (foto, tanda tangan, lokasi); laporan harian tanpa lampiran foto & tanda tangan absen
   (tabel daftar hadir tetap). Nama file diberi akhiran "- tanpa absensi" / "- tanpa foto absen". Berlaku juga untuk pratinjau.
+
+## 38. Unduh rundown PDF (PIC & Admin)
+
+Menu **Rundown** → kartu *Unduh rundown (PDF)*: **Hari ini** (hari yang dipilih) atau **Semua hari**. Aksi `rundownPdf` (PIC batch tsb & Admin).
+Isi: kop, judul, nama pelatihan, batch, tanggal; per hari: lokasi dan tabel No · Waktu · Kegiatan · Pemateri (+ instansi) · Keterangan
+(lebar kolom tetap). Memakai rundown yang sudah tersimpan; hari yang belum diterbitkan diberi tanda "draft". Tidak mengubah data.

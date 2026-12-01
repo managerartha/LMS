@@ -579,6 +579,50 @@ function jadwal_kegiatan(array $hariList): string {
   return implode("\n", $out);
 }
 
+// ================================================================ Rundown PDF (PIC & Admin)
+
+/**
+ * Unduh rundown sebagai PDF: satu hari (id_hari) atau semua hari batch (id_hari kosong). Isi = rundown yang sudah tersimpan
+ * (draft maupun terbit; hari yang masih draft diberi tanda). Tidak mengubah data apa pun.
+ */
+function rundownPdf(array $data, array $user): array {
+  $batch = batch_for_pic($user, (string)($data['id_batch'] ?? ''));
+  $hariList = hari_batch($batch['id_batch']);
+  $idHari = (string)($data['id_hari'] ?? '');
+  if ($idHari !== '') {
+    $hariList = array_values(array_filter($hariList, fn($h) => $h['id_hari'] === $idHari));
+    if (!$hariList) throw new LmsError('Hari tidak termasuk batch ini.');
+  }
+  if (!$hariList) throw new LmsError('Batch ini belum memiliki hari pelatihan.');
+  $org = org_();
+  $isi = [];
+  foreach ($hariList as $h) {
+    $rd = rundown_hari($h['id_hari']);
+    $draft = $rd && !array_filter($rd, fn($r) => $r['status'] === 'terbit');
+    $lok = lokasi_hari($batch, $h);
+    $isi[] = '<div class="bag" style="margin-top:16px">Hari ke-' . h_($h['hari_ke']) . ' — ' . h_(tgl_panjang($h['tanggal'])) .
+      ($draft ? ' <span style="font-weight:normal;color:#a15c00">(draft — belum diterbitkan)</span>' : '') . '</div>' .
+      '<div style="font-size:10pt;margin:-2px 0 6px">Lokasi: ' . h_($lok['nama'] ?: '-') . '</div>';
+    $isi[] = $rd ? '<table class="garis" style="width:100%;table-layout:fixed"><thead><tr><th style="width:5%">No</th><th style="width:14%">Waktu</th>' .
+      '<th style="width:37%">Kegiatan</th><th style="width:26%">Pemateri</th><th style="width:18%">Keterangan</th></tr></thead>' .
+      implode('', array_map(fn($x, $i) => '<tr style="page-break-inside:avoid"><td style="text-align:center">' . ($i + 1) . '</td><td>' .
+        h_($x['jam_mulai']) . '–' . h_($x['jam_selesai']) . '</td><td>' . h_($x['kegiatan']) . '</td><td>' . h_($x['pemateri']) .
+        (($x['instansi'] ?? '') !== '' ? '<br><span style="font-size:9pt;color:#555">' . h_($x['instansi']) . '</span>' : '') . '</td><td>' .
+        h_($x['keterangan']) . '</td></tr>', $rd, array_keys($rd))) . '</table>'
+      : '<p style="color:#777">Rundown belum diisi.</p>';
+  }
+  $satu = count($hariList) === 1;
+  $html = '<html><head><meta charset="utf-8"><style>' . RESMI_CSS . '</style></head><body>' . kop($org) .
+    '<div class="judul">RUNDOWN KEGIATAN PELATIHAN</div>' .
+    isian([['Nama pelatihan', $batch['nama_pelatihan']], ['Batch', $batch['kode_batch']],
+      ['Tanggal', $satu ? tgl_panjang($hariList[0]['tanggal']) : tanggal_batch_teks($batch)]]) .
+    implode("\n", $isi) .
+    '<p style="font-size:8.5pt;color:#777;margin-top:14px">Dicetak dari LMS ' . h_($org['nama']) . ' · ' . h_(substr(now_()['stamp'], 0, 16)) . ' WIB</p></body></html>';
+  $nama = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Rundown ' . $batch['kode_batch'] . ($satu ? ' Hari-' . $hariList[0]['hari_ke'] . ' (' . $hariList[0]['tanggal'] . ')' : ' - Semua hari') . '.pdf');
+  log_($user, 'rundown_pdf', $nama);
+  return ['nama' => $nama, 'data' => base64_encode(html_ke_pdf($html))];
+}
+
 /** Materi dan pemateri unik dari rundown semua hari batch (kegiatan yang punya nama pemateri). */
 function daftar_materi(array $hariList): string {
   $list = [];
