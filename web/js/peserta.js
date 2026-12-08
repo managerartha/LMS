@@ -6,6 +6,7 @@ function showPeserta(meRes) {
   P.berkasAktif = !!meRes.berkas_aktif;
   P.sertifikatAktif = !!meRes.sertifikat_aktif;
   P.nilaiAktif = !!meRes.nilai_aktif;
+  P.simAktif = !!meRes.sim_aktif;
   if (meRes.beranda) {
     cacheSet('beranda', meRes.beranda);
     P.segar = meRes.beranda; // data baru dari server, tidak perlu dimuat ulang
@@ -42,11 +43,14 @@ const NAV_PESERTA = [
   ['beranda', '🏠', 'Dashboard'], ['panduan', '📘', 'Panduan Pelatihan'], ['rundown', '🗓️', 'Jadwal & Rundown'], ['materi', '📚', 'Materi'],
   ['dok', '📷', 'Dokumentasi'], ['riwayat', '✅', 'Riwayat Absen'], ['skl', '🎓', 'Surat Keterangan Lulus'],
   ['berkas', '📂', 'Berkas Saya'], // hanya tampil untuk program yang punya daftar berkas (mis. BNSP)
+  ['simulasi', '✍️', 'Simulasi Ujian'], // hanya skema Kemnaker yang programnya punya bank soal
   ['nilai', '📝', 'Nilai Ujian'], // hanya tampil setelah nilai dipublikasikan PIC/Admin
   ['sertifikat', '📜', 'Sertifikat'], // hanya tampil setelah ada sertifikat yang diterbitkan Admin
 ];
 
 function pesertaTab(tab) {
+  if (P.sim && P.sim.id) simSimpanSekarang(); // simulasi yang sedang dikerjakan tetap tersimpan
+  clearInterval(P.simTimer);
   P.tab = tab;
   const aktif = NAV_PESERTA.find(n => n[0] === tab);
   render(`
@@ -73,6 +77,7 @@ function pesertaTab(tab) {
   else if (tab === 'berkas') loadBerkas();
   else if (tab === 'sertifikat') loadSertifikat();
   else if (tab === 'nilai') loadNilai();
+  else if (tab === 'simulasi') loadSimulasi();
   else loadKonten(tab);
 }
 
@@ -94,6 +99,10 @@ function tampilBeranda(b) {
       </div>
       <div class="dps-kol">
         <div id="survei-slot" class="o3"></div>
+        ${P.simAktif ? `<div class="card o3"><div class="row"><span class="chip chip-blue">Belajar</span></div>
+          <h3 style="margin:8px 0 2px">✍️ Simulasi Ujian Teori</h3>
+          <p class="small muted" style="margin:0 0 10px">Latihan seperti CBT TemanK3 — bisa diulang sesering yang Anda mau.</p>
+          <button class="btn primary block" onclick="pesertaTab('simulasi')">Buka simulasi →</button></div>` : ''}
         ${tugasPesertaHtml(b)}
         ${dokumenPesertaHtml(b)}
         ${h ? `<div class="card o6"><h2>📚 Materi hari ini</h2>${materiHtml(h.materi)}</div>` : ''}
@@ -313,7 +322,7 @@ function dokumenPesertaHtml(b) {
 const BNAV_PESERTA = [['beranda', '🏠', 'Beranda'], ['rundown', '🗓️', 'Jadwal'], ['materi', '📚', 'Materi'], ['riwayat', '✅', 'Riwayat']];
 
 function menuPesertaTampil() {
-  return NAV_PESERTA.filter(n => (n[0] !== 'berkas' || P.berkasAktif) && (n[0] !== 'sertifikat' || P.sertifikatAktif) && (n[0] !== 'nilai' || P.nilaiAktif));
+  return NAV_PESERTA.filter(n => (n[0] !== 'berkas' || P.berkasAktif) && (n[0] !== 'sertifikat' || P.sertifikatAktif) && (n[0] !== 'nilai' || P.nilaiAktif) && (n[0] !== 'simulasi' || P.simAktif));
 }
 
 function bnavPesertaHtml(tab) {
@@ -1221,4 +1230,203 @@ function uploadBerkas(input, i) {
 
 function unduhBerkasSaya(btn, id, diDrive) {
   bukaFileServer(btn, 'berkasUnduh', { id_berkas: id }, diDrive);
+}
+
+// ----------------------------------------------------- Simulasi Ujian Teori (CBT) — bahan belajar, khusus skema Kemnaker
+const HURUF_SIM = 'ABCD';
+function mmss(dt) { dt = Math.max(0, Math.round(dt)); return String(Math.floor(dt / 60)).padStart(2, '0') + ':' + String(dt % 60).padStart(2, '0'); }
+
+async function loadSimulasi() {
+  try {
+    const d = await call('simulasiInfo');
+    if (P.tab !== 'simulasi') return;
+    if (!d.aktif) { $('#tab-body').innerHTML = '<div class="card muted">Simulasi ujian tidak tersedia untuk pelatihan Anda.</div>'; return; }
+    const warna = s => s >= d.batas ? 'b-hadir' : s >= d.batas - 15 ? 'b-belum' : 'b-alpa';
+    $('#tab-body').innerHTML = `
+      <div class="card" style="border-left:5px solid var(--accent)">
+        <span class="chip chip-green">Simulasi Ujian Teori</span>
+        <h2 style="margin:10px 0 4px">${esc(d.program)} — Simulasi CBT</h2>
+        <p class="muted small" style="margin:0 0 12px">Latihan seperti ujian berbasis komputer (CBT). Hasil simulasi <b>tidak</b> mempengaruhi nilai ujian resmi — ulangi sesering yang Anda mau.</p>
+        <div class="kpi-strip" style="grid-template-columns:repeat(3,1fr)">
+          <div><span>Jumlah soal</span><b>${d.jumlah}</b><small>pilihan ganda</small></div>
+          <div><span>Waktu</span><b>${d.durasi}</b><small>menit</small></div>
+          <div><span>Skor terbaik</span><b>${d.terbaik === null ? '–' : d.terbaik}</b><small>${d.riwayat.length} percobaan</small></div>
+        </div>
+        <ul class="small muted" style="margin:6px 0 12px;padding-left:18px">
+          <li>Soal & pilihan jawaban diacak setiap percobaan. Waktu berjalan terus sejak dimulai dan otomatis selesai saat habis.</li>
+          <li>Tandai <b>Ragu-ragu</b> pada soal yang belum yakin; sebelum mengumpulkan Anda bisa kembali ke soal tersebut.</li>
+          <li>Jawaban tersimpan otomatis. Jika HP/laptop mati atau halaman tertutup, buka lagi menu ini untuk melanjutkan.</li>
+        </ul>
+        ${!d.buka ? `<div class="alert info">Simulasi bisa dikerjakan mulai ${esc(fmtTanggal(d.mulai_batch))}.</div>`
+          : d.berjalan ? '<button class="btn accent big block" onclick="simMulai(this)">▶ Lanjutkan simulasi yang belum selesai</button>'
+          : '<button class="btn primary big block" onclick="simMulai(this)">▶ Mulai simulasi</button>'}
+      </div>
+      <div class="card table-wrap"><h2>Riwayat percobaan</h2>
+        ${d.riwayat.length ? `<table><thead><tr><th>#</th><th>Tanggal</th><th>Benar</th><th>Waktu</th><th>Skor</th><th></th></tr></thead><tbody>
+          ${d.riwayat.map(r => `<tr><td>${r.ke}</td><td>${esc(r.mulai.slice(0, 16))}</td><td>${r.benar}/${r.jumlah}</td><td>${Math.round(r.durasi / 60)} mnt</td>
+            <td><span class="badge ${warna(r.skor)}">${r.skor}</span></td><td><button class="btn sm" onclick="simBukaHasil(this, '${esc(r.id_sim)}')">Hasil & pembahasan</button></td></tr>`).join('')}
+          </tbody></table>` : '<div class="small muted">Belum ada percobaan.</div>'}
+        <p class="small muted">Batas aman latihan: skor ≥ ${d.batas}.</p>
+      </div>`;
+  } catch (e) { $('#tab-body').innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
+}
+
+function simMulai(btn) {
+  busy(btn, async () => {
+    const d = await call('simulasiMulai');
+    syncTime(d.server_ms);
+    P.sim = { id: d.id_sim, ke: d.ke, soal: d.soal, jawaban: d.soal.map((_, i) => d.jawaban[i] ?? null), ragu: d.soal.map((_, i) => !!d.ragu[i]), batas: d.batas_ms, kini: 0 };
+    const kosong = P.sim.jawaban.findIndex(x => x === null);
+    P.sim.kini = kosong >= 0 ? kosong : 0;
+    simLayar();
+  }, 'Menyiapkan soal…');
+}
+
+function simSisa() { return (P.sim.batas - serverNow().getTime()) / 1000; }
+
+function simLayar() {
+  const s = P.sim;
+  $('#tab-body').innerHTML = `
+    <div class="cbt-top"><div class="judul">Simulasi Ujian Teori<br><span class="small muted">Percobaan ke-${s.ke} · ${esc(S.user.nama)}</span></div>
+      <div class="timer" id="sim-timer"><div><small>Sisa waktu</small><span id="sim-sisa">--:--</span></div></div></div>
+    <div class="cbt">
+      <div class="soal-card">
+        <div class="soal-no"><b id="sim-no"></b><span class="small muted">dari ${s.soal.length}</span></div>
+        <div class="soal-teks" id="sim-teks"></div>
+        <div id="sim-opsi"></div>
+        <div class="nav-soal">
+          <button class="btn" onclick="simGeser(-1)" id="sim-prev">‹ Sebelumnya</button>
+          <label class="ragu"><input type="checkbox" id="sim-ragu" onchange="simRagu(this.checked)"> Ragu-ragu</label>
+          <span class="grow"></span>
+          <button class="btn primary" onclick="simGeser(1)" id="sim-next">Selanjutnya ›</button>
+        </div>
+      </div>
+      <div class="cbt-panel">
+        <b>Nomor soal</b>
+        <div class="hitung"><div><b id="sim-nj">0</b>Dijawab</div><div><b id="sim-nr">0</b>Ragu-ragu</div><div><b id="sim-nb">0</b>Belum</div></div>
+        <div class="grid-no" id="sim-grid"></div>
+        <div class="legenda"><span><i style="background:#22b07d;border-color:#22b07d"></i>Sudah dijawab</span><span><i style="background:#f5b93b;border-color:#f5b93b"></i>Ragu-ragu</span>
+          <span><i></i>Belum dijawab</span><span><i style="outline:2px solid #1b1e4f"></i>Soal saat ini</span></div>
+        <button class="btn accent block mt" onclick="simKonfirmasi()">✔ Selesai & kumpulkan</button>
+        <p class="small muted" style="margin-top:6px" id="sim-status">Jawaban tersimpan otomatis.</p>
+      </div>
+    </div>`;
+  simRender();
+  clearInterval(P.simTimer);
+  const tik = () => {
+    const sisa = simSisa(), el = $('#sim-sisa');
+    if (!el) return clearInterval(P.simTimer);
+    el.textContent = mmss(sisa);
+    $('#sim-timer').classList.toggle('kritis', sisa < 300);
+    if (sisa <= 0) { clearInterval(P.simTimer); simKumpul(null, true); }
+  };
+  tik();
+  P.simTimer = setInterval(tik, 1000);
+}
+
+function simRender() {
+  const s = P.sim, x = s.soal[s.kini];
+  if (!$('#sim-teks')) return;
+  $('#sim-no').textContent = 'Soal ' + (s.kini + 1);
+  $('#sim-teks').innerHTML = esc(x.soal).replace(/\n/g, '<br>') + (x.topik ? `<div class="small muted" style="margin-top:4px">${esc(x.topik)}</div>` : '');
+  $('#sim-opsi').innerHTML = x.opsi.map((o, k) => `<button class="opsi ${s.jawaban[s.kini] === k ? 'pilih' : ''}" onclick="simPilih(${k})"><span class="huruf">${HURUF_SIM[k]}</span><span>${esc(o)}</span></button>`).join('');
+  $('#sim-ragu').checked = s.ragu[s.kini];
+  $('#sim-prev').disabled = s.kini === 0;
+  $('#sim-next').textContent = s.kini === s.soal.length - 1 ? 'Selesai ›' : 'Selanjutnya ›';
+  $('#sim-grid').innerHTML = s.soal.map((_, i) => `<button class="${s.ragu[i] ? 'ragu-ragu' : s.jawaban[i] !== null ? 'dijawab' : ''} ${i === s.kini ? 'kini' : ''}" onclick="simLompat(${i})">${i + 1}</button>`).join('');
+  $('#sim-nj').textContent = s.jawaban.filter((v, i) => v !== null && !s.ragu[i]).length;
+  $('#sim-nr').textContent = s.ragu.filter(Boolean).length;
+  $('#sim-nb').textContent = s.jawaban.filter(v => v === null).length;
+}
+
+function simPilih(k) { P.sim.jawaban[P.sim.kini] = k; simRender(); simSimpanNanti(); }
+function simRagu(v) { P.sim.ragu[P.sim.kini] = v; simRender(); simSimpanNanti(); }
+function simLompat(i) { P.sim.kini = i; simRender(); window.scrollTo(0, 0); }
+function simGeser(d) {
+  const s = P.sim;
+  if (d > 0 && s.kini === s.soal.length - 1) return simKonfirmasi();
+  s.kini = Math.max(0, Math.min(s.soal.length - 1, s.kini + d));
+  simRender();
+}
+
+/** Simpan otomatis 1,5 detik setelah perubahan terakhir. */
+function simSimpanNanti() {
+  clearTimeout(P.simTunda);
+  const st = $('#sim-status'); if (st) st.textContent = 'Menyimpan…';
+  P.simTunda = setTimeout(simSimpanSekarang, 1500);
+}
+async function simSimpanSekarang() {
+  clearTimeout(P.simTunda);
+  const s = P.sim;
+  if (!s || !s.id || s.selesai) return;
+  try {
+    await call('simulasiSimpan', { id_sim: s.id, jawaban: s.jawaban, ragu: s.ragu });
+    const st = $('#sim-status'); if (st) st.textContent = '✓ Jawaban tersimpan otomatis.';
+  } catch (e) {
+    const st = $('#sim-status'); if (st) st.textContent = '⚠️ Belum tersimpan — periksa koneksi. ' + e.message;
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && P.sim && P.sim.id && !P.sim.selesai) simSimpanSekarang(); });
+
+function simKonfirmasi() {
+  const s = P.sim;
+  const ragu = s.ragu.map((v, i) => v ? i : -1).filter(i => i >= 0), belum = s.jawaban.map((v, i) => v === null ? i : -1).filter(i => i >= 0);
+  const tautan = l => l.slice(0, 50).map(i => `<a href="#" onclick="closeModal();simLompat(${i});return false">${i + 1}</a>`).join(', ') + (l.length > 50 ? ' …' : '');
+  openModal(`<h2>Kumpulkan jawaban?</h2>
+    <div class="hitung"><div><b>${s.soal.length - belum.length}</b>Dijawab</div><div><b style="color:#b07a00">${ragu.length}</b>Ragu-ragu</div><div><b style="color:#c0362c">${belum.length}</b>Belum dijawab</div></div>
+    ${ragu.length || belum.length ? `<div class="alert warn small">Masih ada <b>${ragu.length} soal ragu-ragu</b> dan <b>${belum.length} soal belum dijawab</b>. Sisa waktu <b>${mmss(simSisa())}</b>.</div>`
+      : '<div class="alert ok small">Semua soal sudah dijawab.</div>'}
+    ${ragu.length ? `<p class="small"><b>Soal ragu-ragu (klik untuk membuka):</b> ${tautan(ragu)}</p>` : ''}
+    ${belum.length ? `<p class="small"><b>Belum dijawab:</b> ${tautan(belum)}</p>` : ''}
+    <button class="btn block" onclick="closeModal();simLompat(${ragu[0] ?? belum[0] ?? s.kini})">↩ Periksa lagi</button>
+    <button class="btn primary block mt" onclick="simKumpul(this, false)">Ya, kumpulkan sekarang</button>
+    <p class="small muted">Saat waktu habis, jawaban otomatis dikumpulkan. Soal ragu-ragu yang sudah dipilih jawabannya tetap dinilai.</p>`);
+}
+
+async function simKumpul(btn, habis) {
+  const s = P.sim;
+  if (!s || s.selesai) return;
+  const kirim = async () => {
+    clearInterval(P.simTimer); clearTimeout(P.simTunda);
+    const h = await call('simulasiKumpul', { id_sim: s.id, jawaban: s.jawaban, ragu: s.ragu });
+    s.selesai = true;
+    P.sim = null;
+    if (!$('#modal').classList.contains('hidden')) closeModal();
+    simTampilHasil(h, habis);
+  };
+  if (btn) await busy(btn, kirim, 'Menilai…');
+  else { try { await kirim(); } catch (e) { toast(e.message, 'error'); } }
+}
+
+function simBukaHasil(btn, id) {
+  busy(btn, async () => simTampilHasil(await call('simulasiHasil', { id_sim: id }), false), '…');
+}
+
+function simTampilHasil(h, habis) {
+  P.simHasil = h;
+  $('#tab-body').innerHTML = `${habis ? '<div class="alert warn">⏰ Waktu habis — jawaban dikumpulkan otomatis.</div>' : ''}
+    <div class="skor-besar"><div class="ket">Skor simulasi · percobaan ke-${h.ke}</div><div class="angka">${h.skor}</div>
+      <div class="ket">${h.benar} dari ${h.jumlah} soal benar · batas aman latihan ${h.batas} ${h.skor >= h.batas ? '✅' : '— terus berlatih 💪'}</div></div>
+    <div class="rincian"><div><b style="color:#12805c">${h.benar}</b>Benar</div><div><b style="color:#c0362c">${h.salah}</b>Salah</div><div><b>${h.kosong}</b>Tidak dijawab</div><div><b>${mmss(h.durasi)}</b>Waktu dipakai</div></div>
+    <div class="card"><h2>Per topik</h2>${h.topik.map(t => `<div class="rekap-aspek"><span>${esc(t.topik)}</span><div class="bar"><span style="width:${t.benar / t.jumlah * 100}%"></span></div><b>${t.benar}/${t.jumlah}</b></div>`).join('')}
+      <p class="small muted">Fokuskan belajar pada topik dengan skor terendah.</p></div>
+    <div class="card"><div class="row"><h2 class="grow" style="margin:0">Pembahasan</h2>
+      <select id="sim-saring" style="max-width:230px" onchange="simRenderBahas()"><option value="salah">Salah & tidak dijawab</option><option value="ragu">Ditandai ragu-ragu</option><option value="semua">Semua soal</option></select></div></div>
+    <div id="sim-bahas"></div>
+    <div class="row mt"><button class="btn grow" onclick="pesertaTab('simulasi')">← Kembali</button><button class="btn primary grow" onclick="simMulai(this)">🔁 Ulangi simulasi</button></div>`;
+  simRenderBahas();
+  window.scrollTo(0, 0);
+}
+
+function simRenderBahas() {
+  const h = P.simHasil, f = $('#sim-saring').value;
+  const list = h.soal.map((x, i) => ({ x, i })).filter(({ x }) => f === 'semua' || (f === 'ragu' ? x.ragu : !x.benar));
+  $('#sim-bahas').innerHTML = list.length ? list.map(({ x, i }) => `
+    <div class="soal-card mt"><div class="soal-no"><b>Soal ${i + 1}</b>
+      <span class="badge ${x.benar ? 'b-hadir' : x.jawab === null ? 'b-none' : 'b-alpa'}">${x.benar ? 'Benar' : x.jawab === null ? 'Tidak dijawab' : 'Salah'}</span>${x.ragu ? '<span class="badge b-izin">ditandai ragu</span>' : ''}</div>
+      <div class="soal-teks">${esc(x.soal).replace(/\n/g, '<br>')}</div>
+      ${x.opsi.map((o, k) => `<div class="opsi ${k === x.kunci ? 'benar' : k === x.jawab ? 'salah' : ''}"><span class="huruf">${HURUF_SIM[k]}</span>
+        <span>${esc(o)}${k === x.jawab ? ' — <i>jawaban Anda</i>' : ''}${k === x.kunci ? ' — <i>jawaban benar</i>' : ''}</span></div>`).join('')}
+      ${x.pembahasan ? `<div class="bahas">💡 <b>Pembahasan:</b> ${esc(x.pembahasan)}</div>` : ''}</div>`).join('')
+    : '<div class="card muted small mt">Tidak ada soal untuk ditampilkan.</div>';
 }

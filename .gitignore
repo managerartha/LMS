@@ -34,3 +34,4 @@ hostinger/app/.env
 dist/update-survei/
 dist/update-bst-laporan/
 dist/update-rundown-pdf/
+dist/update-simulasi/

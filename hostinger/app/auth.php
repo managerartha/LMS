@@ -130,6 +130,7 @@ function me(array $data, array $user): array {
     $out['berkas_aktif'] = (bool)items_berkas($b); // menu Berkas Saya hanya untuk program yang punya daftar berkas (mis. BNSP)
     $out['sertifikat_aktif'] = (bool)sertifikat_ringkas($user); // menu Sertifikat hanya muncul setelah ada sertifikat terbit
     $out['nilai_aktif'] = nilai_aktif_peserta($user); // menu Nilai Ujian hanya muncul setelah nilai dipublikasikan
+    try { $out['sim_aktif'] = (bool)sim_untuk_batch($b); } catch (Throwable $e) { $out['sim_aktif'] = false; } // menu Simulasi Ujian (skema Kemnaker)
     if ($user['setuju_privasi'] !== '') $out['beranda'] = beranda($data, $user);
   } else {
     $out['batches'] = batchList($data, $user);

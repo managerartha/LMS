@@ -635,3 +635,22 @@ Skema versi 16: tabel baru `survei`, `survei_isi`, `keluhan` (data lama tidak te
 Menu **Rundown** → kartu *Unduh rundown (PDF)*: **Hari ini** (hari yang dipilih) atau **Semua hari**. Aksi `rundownPdf` (PIC batch tsb & Admin).
 Isi: kop, judul, nama pelatihan, batch, tanggal; per hari: lokasi dan tabel No · Waktu · Kegiatan · Pemateri (+ instansi) · Keterangan
 (lebar kolom tetap). Memakai rundown yang sudah tersimpan; hari yang belum diterbitkan diberi tanda "draft". Tidak mengubah data.
+
+## 39. Simulasi Ujian Teori (CBT) — bahan belajar peserta
+
+Skema versi 17: tabel baru `soal_bank` dan `simulasi` (data lama tidak tersentuh). Pengaturan `simulasi` (per program).
+
+- **Siapa**: peserta batch **skema Kemnaker** (Lembaga SKL = KEMNAKER RI) yang programnya punya bank soal aktif (saat ini Ahli K3 Umum).
+  BNSP & Awareness tidak melihatnya. Bisa dikerjakan sejak hari pertama batch, juga setelah batch selesai. Menu peserta "✍️ Simulasi Ujian" + kartu di Dashboard.
+- **Bank soal (Admin → ✍️ Simulasi Ujian)**: import file Word (.docx): nomor "1.", pilihan "A."–"D.", topik "A. Nama Topik", kunci dari tabel
+  KUNCI JAWABAN / huruf tebal / "Jawaban X" di PEMBAHASAN (dicek silang; soal yang kuncinya berbeda dilewati & dilaporkan). Pratinjau hasil baca
+  sebelum disimpan; mode Tambahkan (soal sama dilewati) atau Ganti (soal lama dinonaktifkan). Daftar soal, hapus per soal, kosongkan bank.
+  Pengaturan per program: soal per simulasi (bawaan 100), waktu (120 menit), batas aman latihan (70), aktif.
+- **Mengerjakan**: soal diambil merata per topik bila bank > jumlah soal, urutan soal & pilihan A–D diacak tiap percobaan. Timer dari server
+  (`mulai_detik`, `batas_waktu`), jawaban & ragu-ragu tersimpan otomatis (1,5 dtk setelah perubahan, saat pindah menu/aplikasi), bisa dilanjutkan.
+  Panel nomor (hijau dijawab, kuning ragu-ragu, putih belum). Di nomor terakhir/Selesai → konfirmasi berisi daftar soal ragu-ragu & belum dijawab
+  (bisa diklik). Waktu habis → dinilai otomatis dengan jawaban tersimpan (toleransi 60 dtk).
+- **Hasil**: skor = benar / jumlah soal × 100, rincian benar/salah/kosong/waktu, skor per topik, pembahasan (salah & kosong / ragu-ragu / semua).
+  Kunci & pembahasan tidak pernah dikirim ke browser sebelum selesai. Riwayat percobaan + skor terbaik; bisa diulang tanpa batas.
+- **PIC**: pemberitahuan di Dashboard (pengingat batch) untuk simulasi yang selesai 3 hari terakhir: nama, percobaan ke-, skor (kuning bila di bawah batas aman).
+  Tidak masuk nilai resmi maupun laporan.

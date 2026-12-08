@@ -19,10 +19,13 @@ require_once __DIR__ . '/nilai.php';
 require_once __DIR__ . '/penyimpanan.php';
 require_once __DIR__ . '/opening.php';
 require_once __DIR__ . '/survei.php';
+require_once __DIR__ . '/simulasi.php';
 
 /** auth: '' = publik, 'user' = sudah login, 'pic' = PIC/Admin, 'admin' = Admin. */
 const ROUTES = [
   'waktu' => '', 'surveiKlienInfo' => '', 'surveiKlienKirim' => '', 'keluhanPublikInfo' => '', 'keluhanPublikKirim' => '',
+  'simulasiInfo' => 'user', 'simulasiMulai' => 'user', 'simulasiSimpan' => 'user', 'simulasiKumpul' => 'user', 'simulasiHasil' => 'user',
+  'simBank' => 'admin', 'simImport' => 'admin', 'simAturSimpan' => 'admin', 'simSoalList' => 'admin', 'simSoalHapus' => 'admin',
   'surveiSaya' => 'user', 'surveiKirim' => 'user', 'keluhanKirim' => 'user', 'surveiRekap' => 'pic',
   'surveiPertanyaanGet' => 'pic', 'surveiPertanyaanSimpan' => 'admin', 'batchAktif' => '', 'batchLink' => '', 'linkBatch' => 'pic', 'loginPeserta' => '', 'loginPic' => '',
   'me' => 'user', 'beranda' => 'user', 'logout' => 'user', 'setuju' => 'user',

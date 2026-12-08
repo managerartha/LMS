@@ -38,7 +38,7 @@ const NAV_PIC = [
   ['laporan', '📄', 'Laporan', 'Akhir pelatihan'], ['skl', '🎓', 'SKL', 'Akhir pelatihan'], ['survei', '⭐', 'Survei & Feedback', 'Akhir pelatihan'],
   ['nilai', '📝', 'Nilai Ujian', 'Akhir pelatihan'], ['sertifikat', '📜', 'Sertifikat', 'Akhir pelatihan'],
   ['gudang', '🏬', 'Gudang Inventaris', 'Gudang'],
-  ['batch', '🗂️', 'Batch', 'Admin'], ['pustaka', '📚', 'Pustaka Pelatihan', 'Admin'], ['pic', '🔑', 'Akun PIC', 'Admin'],
+  ['batch', '🗂️', 'Batch', 'Admin'], ['pustaka', '📚', 'Pustaka Pelatihan', 'Admin'], ['simulasi', '✍️', 'Simulasi Ujian', 'Admin'], ['pic', '🔑', 'Akun PIC', 'Admin'],
 ];
 const TAB_BATCH = ['survei', 'monitor', 'narasumber', 'kepatuhan', 'inventaris', 'berkas', 'rundown', 'materi', 'dok', 'laporan', 'skl', 'sertifikat', 'nilai', 'peserta', 'lokasi'];
 
@@ -102,7 +102,7 @@ function picTab(tab) {
     return;
   }
   ({ dashboard: tabDashboard, monitor: tabMonitor, narasumber: tabNarasumber, rundown: tabRundown, materi: tabMateri, dok: tabDok, laporan: tabLaporan, skl: tabSkl,
-    peserta: tabPeserta, lokasi: tabLokasi, batch: tabBatch, pic: tabPicAkun, kepatuhan: tabKepatuhan, pustaka: tabPustaka, inventaris: tabInventaris, gudang: tabGudang, berkas: tabBerkas, sertifikat: tabSertifikat, nilai: tabNilai, survei: tabSurvei })[aktif[0]]();
+    peserta: tabPeserta, lokasi: tabLokasi, batch: tabBatch, pic: tabPicAkun, kepatuhan: tabKepatuhan, pustaka: tabPustaka, inventaris: tabInventaris, gudang: tabGudang, berkas: tabBerkas, sertifikat: tabSertifikat, nilai: tabNilai, survei: tabSurvei, simulasi: tabSimulasiAdmin })[aktif[0]]();
 }
 
 /** Mengisi isi tab, hanya jika pengguna belum berpindah tab sejak data mulai dimuat. */
@@ -3847,4 +3847,117 @@ function simpanPertanyaan(btn) {
     renderPertanyaan(C.svJenis);
     toast('Pertanyaan survei disimpan.', 'ok');
   });
+}
+
+// ----------------------------------------------------- Tab: Simulasi Ujian (Admin) — bank soal per program
+async function tabSimulasiAdmin() {
+  const v = C.view;
+  try {
+    C.simBank = (await call('simBank')).program;
+    if (!C.simProg || !C.simBank.some(p => p.id_program === C.simProg)) C.simProg = (C.simBank.find(p => p.jumlah_soal) || C.simBank[0] || {}).id_program;
+    renderSimAdmin(v);
+  } catch (e) { errBox(v, e); }
+}
+
+function renderSimAdmin(v) {
+  const p = C.simBank.find(x => x.id_program === C.simProg);
+  setBody(v === undefined ? C.view : v, `
+    <div class="alert info small">Simulasi Ujian Teori (CBT) adalah bahan belajar peserta. Hanya tampil untuk batch <b>skema Kemnaker</b>
+      (Lembaga SKL = KEMNAKER RI) yang programnya sudah punya bank soal. Tidak masuk nilai resmi maupun laporan; PIC mendapat pemberitahuan skor di Dashboard.</div>
+    <div class="card table-wrap"><h2>Bank soal per program</h2>
+      ${C.simBank.length ? `<table><thead><tr><th>Program</th><th>Soal di bank</th><th>Soal / simulasi</th><th>Waktu</th><th>Batas aman</th><th>Status</th><th></th></tr></thead><tbody>
+        ${C.simBank.map(x => `<tr class="${x.id_program === C.simProg ? 'aktif-baris' : ''}"><td><b>${esc(x.nama)}</b>${x.topik.length ? `<div class="small muted">${x.topik.length} topik</div>` : ''}</td>
+          <td>${x.jumlah_soal}</td><td>${x.jumlah_soal ? Math.min(x.atur.jumlah, x.jumlah_soal) : '—'}</td><td>${x.atur.durasi} mnt</td><td>${x.atur.batas}</td>
+          <td>${!x.jumlah_soal ? '<span class="badge b-none">Belum ada soal</span>' : x.atur.aktif ? '<span class="badge b-hadir">Aktif</span>' : '<span class="badge b-belum">Nonaktif</span>'}</td>
+          <td><button class="btn sm" onclick="C.simProg='${esc(x.id_program)}';C.simPv=null;renderSimAdmin()">Kelola</button></td></tr>`).join('')}</tbody></table>`
+        : '<div class="muted small">Belum ada program. Tambahkan di menu Pustaka Pelatihan.</div>'}
+    </div>
+    ${p ? `
+    <div class="grid2 split">
+      <div class="card"><h2>📥 Import soal dari Word — ${esc(p.nama)}</h2>
+        <p class="small muted">Format: nomor soal "1.", pilihan "A." – "D.", judul topik "A. Nama Topik", tabel <b>KUNCI JAWABAN</b> (atau jawaban benar dicetak tebal),
+          dan <b>PEMBAHASAN</b> "1. Jawaban B. …". LMS menampilkan hasil baca dulu sebelum disimpan.</p>
+        <input type="file" id="sim-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        <button class="btn mt" onclick="simBacaWord(this)">🔍 Baca file</button>
+        <div id="sim-pv">${C.simPv ? simPvHtml(C.simPv) : ''}</div>
+      </div>
+      <div class="card"><h2>⚙️ Pengaturan — ${esc(p.nama)}</h2>
+        <div class="grid2" style="grid-template-columns:1fr 1fr">
+          <div><label>Soal per simulasi</label><input id="sa-jumlah" type="number" min="5" max="300" value="${p.atur.jumlah}"></div>
+          <div><label>Waktu (menit)</label><input id="sa-durasi" type="number" min="5" max="300" value="${p.atur.durasi}"></div>
+          <div><label>Batas aman latihan</label><input id="sa-batas" type="number" min="0" max="100" value="${p.atur.batas}"></div>
+        </div>
+        <label class="check mt"><input type="checkbox" id="sa-aktif" ${p.atur.aktif ? 'checked' : ''}> Aktif (tampil ke peserta batch Kemnaker program ini)</label>
+        <p class="small muted">Soal & pilihan jawaban selalu diacak; bila bank soal lebih banyak dari jumlah soal per simulasi, soal diambil merata dari setiap topik.</p>
+        <button class="btn primary mt" onclick="simAturSimpan(this)">Simpan pengaturan</button>
+        ${p.topik.length ? `<h3 class="mt">Topik (${p.jumlah_soal} soal)</h3><div class="small">${p.topik.map(t => `${esc(t.topik || '(tanpa topik)')} · <b>${t.n}</b>`).join('<br>')}</div>` : ''}
+      </div>
+    </div>
+    ${p.jumlah_soal ? `<div class="card"><div class="row"><h2 class="grow" style="margin:0">Daftar soal (${p.jumlah_soal})</h2>
+      <button class="btn sm" onclick="simLihatSoal(this)">Tampilkan soal</button>
+      <button class="btn sm danger" onclick="simKosongkan(this)">🗑 Kosongkan bank soal</button></div><div id="sim-soal"></div></div>` : ''}` : ''}`);
+}
+
+function simPvHtml(r) {
+  return `<div class="alert ${r.masalah.length ? 'warn' : 'ok'} mt">📄 <b>${r.terbaca} soal terbaca</b> · ${Object.keys(r.topik).length} topik${r.masalah.length ? ` · <b>${r.masalah.length} perlu dicek</b>` : ' · kunci jawaban cocok'}</div>
+    ${r.masalah.length ? `<details open><summary class="small">Soal yang dilewati</summary><ul class="small">${r.masalah.map(m => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
+    <details><summary class="small">Topik</summary><div class="small">${Object.keys(r.topik).map(t => `${esc(t)} · <b>${r.topik[t]}</b>`).join('<br>')}</div></details>
+    <details><summary class="small">Contoh 3 soal pertama</summary>${r.contoh.map(c => `<div class="kom small">${c.no}. ${esc(c.soal)}<br>
+      ${c.opsi.map((o, k) => `${'ABCD'[k]}. ${esc(o)}`).join('<br>')}<br><b>Kunci: ${esc(c.kunci)}</b>${c.pembahasan ? ' · ' + esc(c.pembahasan) : ''}</div>`).join('')}</details>
+    ${r.ditambah !== undefined ? `<div class="alert ok small mt">✅ ${r.ditambah} soal ditambahkan${r.sama ? `, ${r.sama} soal yang sama dilewati` : ''}. Bank soal sekarang ${r.jumlah_soal} soal.</div>` : `
+    <div class="row mt" style="flex-wrap:wrap">
+      <button class="btn primary" onclick="simSimpanWord(this, 'tambah')">💾 Tambahkan ke bank soal</button>
+      <button class="btn" onclick="simSimpanWord(this, 'ganti')">♻ Ganti seluruh bank soal</button>
+    </div>
+    <p class="small muted">Tambahkan: soal yang sama persis dilewati. Ganti: soal lama dinonaktifkan (hasil simulasi lama tetap bisa dibahas).</p>`}`;
+}
+
+function simBacaWord(btn) {
+  const f = $('#sim-file').files[0];
+  if (!f) return toast('Pilih file Word (.docx) terlebih dahulu.', 'error');
+  if (!/\.docx$/i.test(f.name)) return toast('Gunakan file Word .docx (bukan .doc). Simpan ulang di Word sebagai .docx.', 'error');
+  busy(btn, async () => {
+    C.simFile = await bacaFile(f);
+    C.simPv = await call('simImport', { id_program: C.simProg, file: C.simFile });
+    $('#sim-pv').innerHTML = simPvHtml(C.simPv);
+  }, 'Membaca…');
+}
+
+function simSimpanWord(btn, mode) {
+  if (mode === 'ganti' && !confirm('Ganti seluruh bank soal program ini dengan isi file? Soal lama dinonaktifkan.')) return;
+  busy(btn, async () => {
+    C.simPv = await call('simImport', { id_program: C.simProg, file: C.simFile, simpan: true, mode: mode });
+    toast(C.simPv.ditambah + ' soal disimpan ke bank soal.', 'ok');
+    C.simBank = (await call('simBank')).program;
+    renderSimAdmin();
+  }, 'Menyimpan…');
+}
+
+function simAturSimpan(btn) {
+  busy(btn, async () => {
+    await call('simAturSimpan', { id_program: C.simProg, jumlah: $('#sa-jumlah').value, durasi: $('#sa-durasi').value, batas: $('#sa-batas').value, aktif: $('#sa-aktif').checked });
+    toast('Pengaturan simulasi disimpan.', 'ok');
+    C.simBank = (await call('simBank')).program;
+    renderSimAdmin();
+  });
+}
+
+function simLihatSoal(btn) {
+  busy(btn, async () => {
+    C.simSoal = await call('simSoalList', { id_program: C.simProg });
+    $('#sim-soal').innerHTML = C.simSoal.map((s, i) => `<div class="kom small"><div class="row"><b class="grow">${i + 1}. ${esc(s.soal)}</b>
+      <button class="btn sm danger" onclick="simHapusSoal(this, '${esc(s.id_soal)}')">Hapus</button></div>
+      ${s.opsi.map((o, k) => `${'ABCD'[k] === s.kunci ? '<b>' : ''}${'ABCD'[k]}. ${esc(o)}${'ABCD'[k] === s.kunci ? ' ✓</b>' : ''}`).join('<br>')}
+      <div class="meta">${esc(s.topik)}${s.pembahasan ? ' · 💡 ' + esc(s.pembahasan) : ''}</div></div>`).join('');
+  }, '…');
+}
+
+function simHapusSoal(btn, id) {
+  if (!confirm('Hapus soal ini dari bank soal?')) return;
+  busy(btn, async () => { await call('simSoalHapus', { id_program: C.simProg, id_soal: id }); btn.closest('.kom').remove(); toast('Soal dihapus.', 'ok'); });
+}
+
+function simKosongkan(btn) {
+  if (!confirm('Kosongkan seluruh bank soal program ini? Simulasi tidak tampil ke peserta sampai soal diimport lagi.')) return;
+  busy(btn, async () => { await call('simSoalHapus', { id_program: C.simProg, semua: true }); toast('Bank soal dikosongkan.', 'ok'); tabSimulasiAdmin(); });
 }
