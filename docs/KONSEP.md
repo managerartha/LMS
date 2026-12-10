@@ -654,3 +654,14 @@ Skema versi 17: tabel baru `soal_bank` dan `simulasi` (data lama tidak tersentuh
   Kunci & pembahasan tidak pernah dikirim ke browser sebelum selesai. Riwayat percobaan + skor terbaik; bisa diulang tanpa batas.
 - **PIC**: pemberitahuan di Dashboard (pengingat batch) untuk simulasi yang selesai 3 hari terakhir: nama, percobaan ke-, skor (kuning bila di bawah batas aman).
   Tidak masuk nilai resmi maupun laporan.
+
+## 40. Jembatan Google Drive lebih tahan gangguan jaringan
+
+Gejala: "Cek jembatan" gagal "Operation timed out after 30001 ms with 0 bytes received", padahal URL /exec di browser normal dan Apps Script
+tidak antre → jalur Hostinger ↔ Google yang macet. Perbaikan (`bootstrap.php` http_post_json, `berkas.php` jembatan):
+- Dua tahap Apps Script dijalankan & dipantau terpisah: (1) POST ke script.google.com (skrip berjalan, dibalas 302), (2) GET jawaban di
+  script.googleusercontent.com. Pesan error menyebut tahap yang macet + lama detik.
+- Koneksi memakai **IPv4 lebih dulu** (jalur IPv6 hosting sering bermasalah ke Google); bila IPv4 gagal tersambung, dicoba cara bawaan.
+- **Rem otomatis**: jembatan tidak menjawab / balasan kosong → kiriman ke Drive dijeda 10 menit (`pengaturan.drive_jembatan_jeda`) dan langsung
+  ditolak tanpa menunggu, sehingga pekerja PHP hosting tidak tertahan dan LMS tetap cepat. File tetap di hosting & dikirim ulang nanti.
+  Tombol Admin "Cek jembatan" selalu mencoba (mengabaikan jeda) dan memulihkan bila berhasil.

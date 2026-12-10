@@ -97,16 +97,25 @@ function nama_folder_peserta(array $u): string {
 }
 
 /** Memanggil jembatan Apps Script. Mengembalikan data jawaban; gagal → LmsError dengan pesan yang bisa dipahami. */
-function jembatan(array $req, int $timeout = 90): array {
+/** Rem otomatis: setelah jembatan tidak menjawab, kiriman ke Drive dijeda 10 menit (file tetap aman di hosting, dikirim ulang nanti). */
+const JEMBATAN_JEDA = 600;
+
+function jembatan(array $req, int $timeout = 90, bool $paksa = false): array {
   $url = pengaturan('drive_jembatan_url');
   $rahasia = pengaturan('drive_jembatan_rahasia');
   if ($url === '' || $rahasia === '') throw new LmsError('Jembatan Google Drive belum dipasang. Admin memasangnya di menu Pustaka Pelatihan.');
+  $jeda = (int)pengaturan('drive_jembatan_jeda');
+  if (!$paksa && $jeda > time()) {
+    throw new LmsError('Jembatan Google Drive sedang tidak menjawab; kiriman ke Drive dijeda sampai ' . date('H:i', $jeda) . ' WIB dan dicoba lagi otomatis. Admin bisa klik "Cek jembatan".');
+  }
   $res = http_post_json($url, array_merge($req, ['secret' => $rahasia]), $timeout);
   $j = json_decode($res['body'], true);
   if (!is_array($j)) {
+    if ($res['error'] !== '' || $res['status'] === 0 || $res['status'] >= 500 || trim($res['body']) === '') pengaturan_simpan('drive_jembatan_jeda', (string)(time() + JEMBATAN_JEDA)); // jalur macet → rem
     $info = $res['error'] !== '' ? $res['error'] : 'HTTP ' . $res['status'];
-    throw new LmsError('Jembatan Google Drive tidak menjawab dengan benar (' . $info . '). Periksa URL Web App dan akses "Siapa saja".');
+    throw new LmsError('Jembatan Google Drive tidak menjawab dengan benar (' . $info . ', ' . ($res['detik'] ?? '?') . ' detik). Periksa URL Web App dan akses "Siapa saja".');
   }
+  if ($jeda) pengaturan_simpan('drive_jembatan_jeda', '0'); // jalur pulih
   if (empty($j['ok'])) throw new LmsError('Google Drive: ' . ($j['error'] ?? 'gagal'));
   return $j;
 }
@@ -129,8 +138,9 @@ function jembatan_info(): array {
 }
 
 function jembatanCek(array $data, array $user): array {
-  $j = jembatan(['action' => 'ping'], 30);
-  return ['akun' => $j['akun'] ?? '', 'versi' => $j['versi'] ?? ''];
+  $t = microtime(true);
+  $j = jembatan(['action' => 'ping'], 45, true); // tombol Admin: selalu dicoba, mengabaikan jeda
+  return ['akun' => $j['akun'] ?? '', 'versi' => $j['versi'] ?? '', 'detik' => round(microtime(true) - $t, 1)];
 }
 
 function berkasItemList(array $data, array $user): array {

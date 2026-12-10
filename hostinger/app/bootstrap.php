@@ -221,19 +221,41 @@ function alamat_($lat, $lng): string {
   return $memo[$key] = $a;
 }
 
-/** HTTP POST JSON (dipakai untuk jembatan Google Drive). Redirect Apps Script diikuti otomatis. */
+/**
+ * HTTP POST JSON (jembatan Google Drive). Apps Script menjawab dalam 2 tahap: (1) POST ke script.google.com menjalankan
+ * skrip lalu membalas "302 pindah", (2) jawabannya diambil dengan GET di script.googleusercontent.com. Kedua tahap
+ * dijalankan & dipantau terpisah (mana yang macet terlihat di pesan error). Koneksi memakai IPv4 lebih dulu (paling stabil
+ * di hosting); bila IPv4 gagal tersambung, dicoba sekali lagi dengan pengaturan bawaan server.
+ */
 function http_post_json(string $url, array $data, int $timeout = 60): array {
-  $ch = curl_init($url);
-  curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_POST => true,
-    CURLOPT_POSTFIELDS => json_encode($data), CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-    CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_USERAGENT => 'LMS-Artha-Safety-Indonesia/1.0',
-  ]);
-  $body = curl_exec($ch);
-  $err = curl_error($ch);
-  $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-  curl_close($ch);
-  return ['body' => $body === false ? '' : (string)$body, 'status' => $status, 'error' => $err];
+  $t0 = microtime(true);
+  $minta = function (string $u, bool $post, int $batas, bool $v4) use ($data) {
+    $ch = curl_init($u);
+    $opt = [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => max(5, $batas), CURLOPT_CONNECTTIMEOUT => 10,
+      CURLOPT_USERAGENT => 'LMS-Artha-Safety-Indonesia/1.0', CURLOPT_ENCODING => ''];
+    if ($post) $opt += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($data), CURLOPT_HTTPHEADER => ['Content-Type: application/json']];
+    if ($v4 && defined('CURL_IPRESOLVE_V4')) $opt[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+    curl_setopt_array($ch, $opt);
+    $body = curl_exec($ch);
+    $r = ['body' => $body === false ? '' : (string)$body, 'status' => (int)curl_getinfo($ch, CURLINFO_HTTP_CODE), 'error' => curl_error($ch),
+      'errno' => curl_errno($ch), 'redirect' => (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL)];
+    curl_close($ch);
+    return $r;
+  };
+  $coba = function (string $u, bool $post, int $batas) use ($minta) {
+    $r = $minta($u, $post, $batas, true);
+    if (in_array($r['errno'], [6, 7], true)) $r = $minta($u, $post, $batas, false); // IPv4 tidak tersambung → cara bawaan
+    return $r;
+  };
+  $r = $coba($url, true, $timeout);
+  $tahap = 'tahap 1 (menjalankan skrip di script.google.com)';
+  for ($i = 0; $i < 3 && $r['error'] === '' && in_array($r['status'], [301, 302, 303, 307, 308], true) && $r['redirect'] !== ''; $i++) {
+    $sisa = (int)ceil($timeout - (microtime(true) - $t0));
+    $tahap = 'tahap 2 (mengambil jawaban dari ' . (parse_url($r['redirect'], PHP_URL_HOST) ?: 'Google') . ')';
+    $r = $coba($r['redirect'], in_array($r['status'], [307, 308], true), max(20, $sisa));
+  }
+  return ['body' => $r['body'], 'status' => $r['status'], 'error' => $r['error'] !== '' ? $tahap . ': ' . $r['error'] : '',
+    'detik' => round(microtime(true) - $t0, 1)];
 }
 
 /**
