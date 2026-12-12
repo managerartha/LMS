@@ -665,3 +665,11 @@ tidak antre → jalur Hostinger ↔ Google yang macet. Perbaikan (`bootstrap.php
 - **Rem otomatis**: jembatan tidak menjawab / balasan kosong → kiriman ke Drive dijeda 10 menit (`pengaturan.drive_jembatan_jeda`) dan langsung
   ditolak tanpa menunggu, sehingga pekerja PHP hosting tidak tertahan dan LMS tetap cepat. File tetap di hosting & dikirim ulang nanti.
   Tombol Admin "Cek jembatan" selalu mencoba (mengabaikan jeda) dan memulihkan bila berhasil.
+
+## 41. Identitas pengisi survei & pelapor keluhan (khusus Admin)
+
+- Mulai skema 18, jawaban survei peserta menyimpan `id_user`. Admin melihatnya di menu **Survei & Feedback**, kartu **👤 Siapa mengisi apa** (per batch, filter jenis, unduh CSV).
+- Peserta bisa mencentang **Kirim tanpa nama**: `tanpa_nama = 'ya'`, `id_user` dikosongkan, dan `survei_isi.waktu` hanya diisi tanggal, jadi jawaban tidak bisa dicocokkan lewat jam. Peserta tetap dihitung sudah mengisi (syarat SKL).
+- Respons sebelum skema 18 tetap tampil **Anonim (sebelum perubahan ini)**, karena saat itu peserta dijanjikan anonim.
+- Kartu **📣 Keluhan masuk** menampilkan pelapor (nama, peran, kode login, kontak) untuk batch ini, semua batch, atau keluhan umum. Keluhan lama ikut tampil karena pelapornya memang sudah tersimpan.
+- PIC tidak melihat kedua kartu, dan rute `surveiIdentitas` serta `keluhanAdmin` hanya untuk Admin. API SMM tidak berubah dan tidak mengirim identitas. Tindak lanjut keluhan tetap di SMM.

@@ -133,7 +133,7 @@ async function muatSurveiSlot() {
     <div class="card" style="border-left:5px solid var(--accent)">
       <div class="row"><span class="chip chip-green">Survei</span><span class="grow"></span></div>
       <h3 style="margin:8px 0 4px">Bantu kami jadi lebih baik 🙏</h3>
-      <p class="small muted" style="margin:0 0 10px">± 2 menit. Jawaban Anda <b>anonim</b> — tidak terhubung ke nama Anda.</p>
+      <p class="small muted" style="margin:0 0 10px">± 2 menit. Nama Anda hanya dilihat Admin internal Artha — atau pilih <b>Kirim tanpa nama</b>.</p>
       <div class="rem-list">${baris.join('')}</div>
     </div>` : '') + `
     <div class="card">
@@ -166,7 +166,10 @@ function formSurvei(jenis, k) {
     <div id="sv-form">${p.map(skalaHtml).join('')}</div>
     <label>Komentar / saran (opsional)</label>
     <textarea id="sv-komentar" maxlength="2000" placeholder="${t ? 'Masukan untuk trainer' : 'Apa yang sudah baik, apa yang perlu diperbaiki?'}"></textarea>
-    <p class="small muted">Mohon tidak menulis nama atau nomor HP.</p>
+    <div class="alert info small" style="margin-top:10px">🔒 Nama Anda tercatat bersama jawaban dan <b>hanya dilihat Admin internal Artha</b>
+      untuk perbaikan layanan. Tidak dibagikan ke trainer, PIC, maupun pihak lain.</div>
+    <label class="sv-anon"><input type="checkbox" id="sv-tanpa-nama"> <span><b>Kirim tanpa nama</b><br>
+      <span class="small muted">Jawaban tidak dihubungkan dengan nama Anda (tetap dihitung sudah mengisi).</span></span></label>
     <div class="row mt"><button class="btn" onclick="closeModal()">Nanti</button>
       <button class="btn primary grow" onclick="kirimSurvei(this, '${jenis}', ${t ? k : -1})">Kirim</button></div>`);
 }
@@ -178,7 +181,7 @@ function kirimSurvei(btn, jenis, k) {
   if (kurang) return toast('Mohon beri nilai untuk: ' + kurang, 'error');
   const t = k >= 0 ? P.sv.trainer[k] : null;
   busy(btn, async () => {
-    await call('surveiKirim', { jenis: jenis, jawaban: jawaban, komentar: $('#sv-komentar').value, id_hari: t ? t.id_hari : '', trainer: t ? t.nama : '' });
+    await call('surveiKirim', { jenis: jenis, jawaban: jawaban, komentar: $('#sv-komentar').value, tanpa_nama: $('#sv-tanpa-nama').checked, id_hari: t ? t.id_hari : '', trainer: t ? t.nama : '' });
     closeModal();
     toast('Terima kasih atas penilaian Anda! 🙏', 'ok');
     await muatSurveiSlot();

@@ -7,7 +7,9 @@
  *                       (untuk batch yang selesai sejak fitur ini dipasang).
  *  - evaluasi_trainer : peserta, per trainer per hari (trainer dari rundown), muncul setelah sesi 2 hari itu dimulai.
  *  - evaluasi_klien   : klien/perusahaan lewat link khusus per batch (tanpa login), mulai hari terakhir batch.
- * Jawaban peserta ANONIM: tabel `survei` tidak menyimpan id peserta; `survei_isi` hanya mencatat bahwa peserta sudah mengisi.
+ * Identitas pengisi (sejak skema 18): jawaban peserta menyimpan id_user agar Admin tahu siapa mengisi (hanya Admin; tidak ke PIC/SMM).
+ * Peserta boleh memilih "Kirim tanpa nama" (tanpa_nama = 'ya'; id_user kosong & jam di survei_isi hanya tanggal agar tidak bisa dicocokkan).
+ * Respons sebelum skema 18 tetap anonim (id_user kosong, tanpa_nama kosong) dan ditampilkan sebagai "Anonim".
  * Pertanyaan bisa diatur Admin (pengaturan `survei_pertanyaan`); kode pertanyaan menjadi kolom aspek_<kode> di API SMM.
  *
  * Keluhan: peserta (dari LMS, kapan saja) atau klien/umum (link publik). Kontak pelapor hanya disimpan di LMS;
@@ -177,13 +179,15 @@ function id_unik(string $awal, string $tabel, string $kolom): string {
   return $id;
 }
 
-function simpan_respons(array $b, string $jenis, array $jawaban, string $komentar, string $sumber, string $idHari = '', string $trainer = '', string $pengisi = ''): array {
+function simpan_respons(array $b, string $jenis, array $jawaban, string $komentar, string $sumber, string $idHari = '', string $trainer = '', string $pengisi = '',
+  string $idUser = '', bool $tanpaNama = false): array {
   $now = now_();
   return insert('survei', [
     'id_respons' => id_unik('SRV', 'survei', 'id_respons'), 'id_batch' => $b['id_batch'], 'kode_batch' => $b['kode_batch'], 'jenis' => $jenis,
     'id_hari' => $idHari, 'trainer' => $trainer, 'jawaban' => json_encode($jawaban),
     'skor' => (string)round(array_sum($jawaban) / count($jawaban), 2), 'komentar' => mb_substr(trim($komentar), 0, 2000),
     'tanggal' => $now['date'], 'waktu' => $now['stamp'], 'sumber' => $sumber, 'pengisi' => mb_substr(trim($pengisi), 0, 150),
+    'id_user' => $tanpaNama ? '' : $idUser, 'tanpa_nama' => $tanpaNama ? 'ya' : '',
   ]);
 }
 
@@ -209,12 +213,13 @@ function surveiKirim(array $data, array $user): array {
   }
   if (sudah_isi($user['id_user'], $jenis, $kunci)) throw new LmsError('Anda sudah mengisi survei ini. Terima kasih!');
   $jawaban = jawaban_valid($jenis, $data['jawaban'] ?? []);
+  $tanpaNama = !empty($data['tanpa_nama']) && $data['tanpa_nama'] !== 'false';
   db()->beginTransaction();
   try {
-    // dicatat terpisah: jawaban tidak terhubung ke identitas peserta
+    // survei_isi = penanda "sudah mengisi". Bila tanpa nama, jamnya tidak dicatat agar tidak bisa dicocokkan ke jawaban.
     insert('survei_isi', ['id_isi' => md5($user['id_user'] . '|' . $jenis . '|' . $kunci), 'id_user' => $user['id_user'], 'id_batch' => $b['id_batch'],
-      'jenis' => $jenis, 'kunci' => $kunci, 'waktu' => now_()['stamp']]);
-    $r = simpan_respons($b, $jenis, $jawaban, (string)($data['komentar'] ?? ''), 'peserta', $idHari, $trainer);
+      'jenis' => $jenis, 'kunci' => $kunci, 'waktu' => $tanpaNama ? now_()['date'] : now_()['stamp']]);
+    $r = simpan_respons($b, $jenis, $jawaban, (string)($data['komentar'] ?? ''), 'peserta', $idHari, $trainer, '', $user['id_user'], $tanpaNama);
     db()->commit();
   } catch (Throwable $e) {
     db()->rollBack();
@@ -353,6 +358,51 @@ function surveiRekap(array $data, array $user): array {
     'buka_mulai' => $akhir, 'wajib_skl' => $akhir >= survei_mulai(),
     'keluhan' => (int)row('SELECT COUNT(*) AS n FROM keluhan WHERE id_batch = ?', [$b['id_batch']])['n'],
   ];
+}
+
+// ================================================================ Admin: siapa mengisi / siapa melapor (tidak untuk PIC & SMM)
+
+/** Daftar respons survei satu batch beserta pengisinya. */
+function surveiIdentitas(array $data, array $user): array {
+  $b = get_batch((string)($data['id_batch'] ?? ''));
+  $p = pertanyaan_survei();
+  $teks = [];
+  foreach ($p as $jenis => $list) foreach ($list as $x) $teks[$jenis][$x['kode']] = $x['teks'];
+  $peng = [];
+  foreach (rows("SELECT id_user, nama, kode_login, no_absen FROM pengguna WHERE id_batch = ?", [$b['id_batch']]) as $u) $peng[$u['id_user']] = $u;
+  $out = [];
+  foreach (rows('SELECT * FROM survei WHERE id_batch = ? ORDER BY waktu DESC', [$b['id_batch']]) as $r) {
+    $idu = (string)($r['id_user'] ?? '');
+    if ($r['jenis'] === 'evaluasi_klien') { $status = 'klien'; $nama = trim((string)$r['pengisi']); $kode = ''; }
+    elseif (($r['tanpa_nama'] ?? '') === 'ya') { $status = 'tanpa_nama'; $nama = ''; $kode = ''; }
+    elseif ($idu !== '') {
+      $u = $peng[$idu] ?? row('SELECT id_user, nama, kode_login, no_absen FROM pengguna WHERE id_user = ?', [$idu]);
+      $status = 'nama'; $nama = $u ? $u['nama'] : '(akun dihapus)';
+      $kode = $u ? implode(' · ', array_filter([(string)$u['no_absen'] !== '' ? 'No. ' . $u['no_absen'] : '', (string)$u['kode_login']], 'strlen')) : '';
+    } else { $status = 'anonim_lama'; $nama = ''; $kode = ''; }
+    $aspek = [];
+    foreach ((array)json_decode($r['jawaban'], true) as $k => $v) $aspek[] = ['kode' => $k, 'teks' => $teks[$r['jenis']][$k] ?? $k, 'nilai' => (int)$v];
+    $out[] = ['id_respons' => $r['id_respons'], 'waktu' => $r['waktu'], 'jenis' => $r['jenis'], 'trainer' => $r['trainer'],
+      'status' => $status, 'nama' => $nama, 'kode' => $kode, 'aspek' => $aspek, 'skor' => (float)$r['skor'], 'komentar' => $r['komentar']];
+  }
+  return ['kode_batch' => $b['kode_batch'], 'list' => $out];
+}
+
+/** Daftar keluhan beserta pelapornya. lingkup: batch (id_batch) | umum (tanpa kelas) | semua. */
+function keluhanAdmin(array $data, array $user): array {
+  $lingkup = (string)($data['lingkup'] ?? 'batch');
+  if ($lingkup === 'semua') $list = rows('SELECT * FROM keluhan ORDER BY waktu DESC LIMIT 500');
+  elseif ($lingkup === 'umum') $list = rows("SELECT * FROM keluhan WHERE id_batch = '' OR id_batch IS NULL ORDER BY waktu DESC LIMIT 500");
+  else { $b = get_batch((string)($data['id_batch'] ?? '')); $list = rows('SELECT * FROM keluhan WHERE id_batch = ? ORDER BY waktu DESC', [$b['id_batch']]); }
+  $out = [];
+  foreach ($list as $k) {
+    $u = (string)$k['id_user'] !== '' ? row('SELECT nama, role, kode_login, no_hp FROM pengguna WHERE id_user = ?', [$k['id_user']]) : null;
+    $peran = $k['sumber'] === 'peserta' ? 'Peserta' : 'Klien / umum';
+    $out[] = ['id_keluhan' => $k['id_keluhan'], 'waktu' => $k['waktu'], 'kode_batch' => $k['kode_batch'], 'kategori' => KATEGORI_KELUHAN[$k['kategori']] ?? $k['kategori'],
+      'uraian' => $k['uraian'], 'nama' => $k['nama_pelapor'] !== '' ? $k['nama_pelapor'] : ($u['nama'] ?? ''), 'peran' => $peran,
+      'kode' => $u ? (string)$u['kode_login'] : '', 'kontak' => $k['kontak_pelapor'] !== '' ? $k['kontak_pelapor'] : (string)($u['no_hp'] ?? '')];
+  }
+  return ['list' => $out];
 }
 
 /** Pengingat Dashboard PIC: jumlah keluhan saja (isi & tindak lanjut di aplikasi SMM). */

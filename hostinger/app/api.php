@@ -26,7 +26,7 @@ const ROUTES = [
   'waktu' => '', 'surveiKlienInfo' => '', 'surveiKlienKirim' => '', 'keluhanPublikInfo' => '', 'keluhanPublikKirim' => '',
   'simulasiInfo' => 'user', 'simulasiMulai' => 'user', 'simulasiSimpan' => 'user', 'simulasiKumpul' => 'user', 'simulasiHasil' => 'user',
   'simBank' => 'admin', 'simImport' => 'admin', 'simAturSimpan' => 'admin', 'simSoalList' => 'admin', 'simSoalHapus' => 'admin',
-  'surveiSaya' => 'user', 'surveiKirim' => 'user', 'keluhanKirim' => 'user', 'surveiRekap' => 'pic',
+  'surveiSaya' => 'user', 'surveiKirim' => 'user', 'keluhanKirim' => 'user', 'surveiRekap' => 'pic', 'surveiIdentitas' => 'admin', 'keluhanAdmin' => 'admin',
   'surveiPertanyaanGet' => 'pic', 'surveiPertanyaanSimpan' => 'admin', 'batchAktif' => '', 'batchLink' => '', 'linkBatch' => 'pic', 'loginPeserta' => '', 'loginPic' => '',
   'me' => 'user', 'beranda' => 'user', 'logout' => 'user', 'setuju' => 'user',
   'statusHariIni' => 'user', 'absen' => 'user', 'riwayat' => 'user', 'kontenPeserta' => 'user',

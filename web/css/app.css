@@ -474,3 +474,10 @@ button.opsi:hover { border-color: #9aa6c8; }
   .cbt-top { position: sticky; top: 0; z-index: 30; }
   .nav-soal .btn, .nav-soal .ragu { flex: 1; justify-content: center; } .nav-soal .grow { display: none; } .soal-teks { font-size: 16px; }
 }
+
+/* Survei: kirim tanpa nama & tabel identitas (Admin) */
+.sv-anon { display: flex; gap: 10px; align-items: flex-start; background: #f4f6fb; border: 1px dashed #c9cfdd; border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; font-weight: 400; cursor: pointer; }
+.sv-anon input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
+.admin-tag { display: inline-block; background: #1b1e4f; color: #fff; border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 800; letter-spacing: .04em; vertical-align: 2px; }
+.skor-mini { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.skor-mini span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #eef1ff; color: var(--navy); font-size: 12px; font-weight: 800; }

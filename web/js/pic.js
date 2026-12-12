@@ -3789,7 +3789,7 @@ async function tabSurvei() {
       </div>
       <div class="alert info small">Survei kepuasan & evaluasi klien dibuka mulai hari terakhir (${esc(fmtTanggal(r.buka_mulai))}).
         Evaluasi trainer muncul setiap hari setelah sesi 2 dimulai. ${r.wajib_skl ? 'Peserta <b>wajib</b> mengisi survei kepuasan sebelum mengunduh SKL.' : ''}
-        Jawaban peserta anonim. Skala 1–5.</div>
+        ${admin ? 'Nama pengisi hanya terlihat oleh Admin (kartu di bawah).' : 'Nama pengisi tidak ditampilkan untuk PIC.'} Skala 1–5.</div>
       <div class="grid2 split">
         <div class="card"><h2>Kepuasan peserta</h2>${aspek(r.kepuasan.aspek) || '<div class="muted small">Belum ada respons.</div>'}</div>
         <div class="card"><h2>Evaluasi trainer</h2>
@@ -3807,13 +3807,100 @@ async function tabSurvei() {
             · ${esc(fmtTanggal(k.tanggal))}${k.pengisi ? ' · ' + esc(k.pengisi) : ' · anonim'}</div></div>`).join('') : '<div class="muted small">Belum ada komentar.</div>'}</div>
       </div>
       <div class="card"><h2>📣 Formulir keluhan publik</h2>
-        <p class="small muted">Untuk klien/pihak luar (peserta bisa langsung dari Dashboard LMS). Isi keluhan & kontak pelapor tidak ditampilkan di LMS;
+        <p class="small muted">Untuk klien/pihak luar (peserta bisa langsung dari Dashboard LMS). Isi keluhan & pelapor hanya terlihat oleh Admin LMS (kartu di bawah);
           tindak lanjut ditangani Admin SMM.</p>
         <div class="row"><input id="link-keluhan" value="${esc(linkKeluhan)}" readonly class="grow">
           <button class="btn sm" onclick="navigator.clipboard && navigator.clipboard.writeText($('#link-keluhan').value).then(() => toast('Link disalin.', 'ok'))">📋 Salin</button></div></div>
-      ${admin ? `<div class="card" id="sv-tanya"></div>` : ''}`);
-    if (admin) renderPertanyaan('kepuasan_peserta');
+      ${admin ? `<div class="card" id="sv-identitas"><div class="muted small">Memuat daftar pengisi…</div></div>
+        <div class="card" id="sv-keluhan"><div class="muted small">Memuat keluhan…</div></div>
+        <div class="card" id="sv-tanya"></div>` : ''}`);
+    if (admin) { renderPertanyaan('kepuasan_peserta'); muatIdentitas(); muatKeluhanAdmin(C.svKlLingkup || 'batch'); }
   } catch (e) { errBox(v, e); }
+}
+
+/** Admin: siapa mengisi survei batch ini (tidak ditampilkan untuk PIC, tidak dikirim ke SMM). */
+async function muatIdentitas() {
+  const el = $('#sv-identitas');
+  try {
+    C.svId = await call('surveiIdentitas', { id_batch: C.batch.id_batch });
+    renderIdentitas(C.svIdJenis || '');
+  } catch (e) { if (el) el.innerHTML = `<div class="alert error small">${esc(e.message)}</div>`; }
+}
+
+const SV_JENIS = { kepuasan_peserta: 'Kepuasan', evaluasi_trainer: 'Trainer', evaluasi_klien: 'Klien' };
+
+function svPengisi(r) {
+  if (r.status === 'nama') return { html: `<b>${esc(r.nama)}</b>${r.kode ? `<div class="small muted">${esc(r.kode)}</div>` : ''}`, teks: r.nama + (r.kode ? ' (' + r.kode + ')' : '') };
+  if (r.status === 'klien') return { html: `<b>${esc(r.nama || 'Klien')}</b><div class="small muted">klien (diisi di formulir)</div>`, teks: (r.nama || 'Klien') + ' (klien)' };
+  if (r.status === 'tanpa_nama') return { html: '<span class="badge b-none">🙈 Tanpa nama</span><div class="small muted">dipilih peserta</div>', teks: 'Tanpa nama (dipilih peserta)' };
+  return { html: '<span class="badge b-none">Anonim</span><div class="small muted">sebelum perubahan ini</div>', teks: 'Anonim (sebelum perubahan ini)' };
+}
+
+function svJam(w) {
+  const m = String(w || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  if (!m) return String(w || '');
+  const bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][Number(m[2]) - 1];
+  return m[3] + ' ' + bln + (m[1] !== String(new Date().getFullYear()) ? ' ' + m[1] : '') + (m[4] ? ' ' + m[4] : '');
+}
+
+function renderIdentitas(jenis) {
+  C.svIdJenis = jenis;
+  const el = $('#sv-identitas');
+  if (!el || !C.svId) return;
+  const list = C.svId.list.filter(r => !jenis || r.jenis === jenis);
+  const angka = x => String(x).replace('.', ',');
+  el.innerHTML = `<div class="row"><h2 class="grow" style="margin:0">👤 Siapa mengisi apa <span class="admin-tag">ADMIN</span></h2>
+      <select style="max-width:210px" onchange="renderIdentitas(this.value)">
+        <option value="">Semua jenis survei</option>${Object.keys(SV_JENIS).map(j => `<option value="${j}" ${j === jenis ? 'selected' : ''}>${j === 'kepuasan_peserta' ? 'Kepuasan peserta' : j === 'evaluasi_trainer' ? 'Evaluasi trainer' : 'Evaluasi klien'}</option>`).join('')}</select>
+      <button class="btn sm" onclick="csvIdentitas()" ${list.length ? '' : 'disabled'}>⬇ CSV</button></div>
+    <p class="small muted">Nama pengisi hanya terlihat oleh Admin. Data ini tidak dikirim ke SMM.</p>
+    ${list.length ? `<div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Pengisi</th><th>Jenis</th><th>Skor per aspek</th><th>Rata-rata</th><th>Komentar</th></tr></thead><tbody>
+      ${list.map(r => `<tr><td class="small">${esc(svJam(r.waktu))}</td><td>${svPengisi(r).html}</td>
+        <td class="small">${esc(SV_JENIS[r.jenis] || r.jenis)}${r.trainer ? ' · ' + esc(r.trainer) : ''}</td>
+        <td><span class="skor-mini">${r.aspek.map(a => `<span title="${esc(a.teks)}">${a.nilai}</span>`).join('')}</span></td>
+        <td><b>${angka(r.skor)}</b></td><td class="small">${esc(r.komentar)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="muted small">Belum ada respons.</div>'}`;
+}
+
+function unduhCsv(nama, baris) {
+  const isi = baris.map(b => b.map(x => '"' + String(x === null || x === undefined ? '' : x).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff' + isi], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = nama;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function csvIdentitas() {
+  const list = C.svId.list.filter(r => !C.svIdJenis || r.jenis === C.svIdJenis);
+  unduhCsv('survei-pengisi-' + C.svId.kode_batch + '.csv', [['Waktu', 'Pengisi', 'Jenis', 'Trainer', 'Skor per aspek', 'Rata-rata', 'Komentar']]
+    .concat(list.map(r => [r.waktu, svPengisi(r).teks, SV_JENIS[r.jenis] || r.jenis, r.trainer, r.aspek.map(a => a.teks + ': ' + a.nilai).join(', '), String(r.skor).replace('.', ','), r.komentar])));
+}
+
+/** Admin: keluhan beserta pelapor (tindak lanjut tetap di aplikasi SMM). */
+async function muatKeluhanAdmin(lingkup) {
+  C.svKlLingkup = lingkup;
+  const el = $('#sv-keluhan');
+  if (!el) return;
+  try {
+    C.svKl = (await call('keluhanAdmin', { lingkup: lingkup, id_batch: C.batch.id_batch })).list;
+  } catch (e) { el.innerHTML = `<div class="alert error small">${esc(e.message)}</div>`; return; }
+  const list = C.svKl;
+  const opsi = { batch: 'Batch ini (' + C.batch.kode_batch + ')', semua: 'Semua batch & keluhan umum', umum: 'Keluhan umum (tanpa kode kelas)' };
+  el.innerHTML = `<div class="row"><h2 class="grow" style="margin:0">📣 Keluhan masuk <span class="admin-tag">ADMIN</span></h2>
+      <select style="max-width:270px" onchange="muatKeluhanAdmin(this.value)">${Object.keys(opsi).map(k => `<option value="${k}" ${k === lingkup ? 'selected' : ''}>${esc(opsi[k])}</option>`).join('')}</select>
+      <button class="btn sm" onclick="csvKeluhan()" ${list.length ? '' : 'disabled'}>⬇ CSV</button></div>
+    <p class="small muted">Tindak lanjut tetap di aplikasi SMM — cocokkan dengan <b>No. tiket</b>. Nama & kontak pelapor tidak dikirim ke SMM.</p>
+    ${list.length ? `<div class="table-wrap"><table><thead><tr><th>No. tiket</th><th>Tanggal</th><th>Batch</th><th>Kategori</th><th>Uraian</th><th>Pelapor</th></tr></thead><tbody>
+      ${list.map(k => `<tr><td style="white-space:nowrap"><b>${esc(k.id_keluhan)}</b></td><td class="small">${esc(svJam(k.waktu))}</td><td>${esc(k.kode_batch || '—')}</td>
+        <td class="small">${esc(k.kategori)}</td><td class="small" style="white-space:pre-line">${esc(k.uraian)}</td>
+        <td class="small"><b>${esc(k.nama || '—')}</b><br><span class="muted">${esc([k.peran.toLowerCase(), k.kode, k.kontak].filter(Boolean).join(' · '))}</span></td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="muted small">Belum ada keluhan.</div>'}`;
+}
+
+function csvKeluhan() {
+  unduhCsv('keluhan-' + (C.svKlLingkup === 'batch' ? C.batch.kode_batch : C.svKlLingkup) + '.csv', [['No. tiket', 'Waktu', 'Batch', 'Kategori', 'Uraian', 'Pelapor', 'Peran', 'Kode login', 'Kontak']]
+    .concat(C.svKl.map(k => [k.id_keluhan, k.waktu, k.kode_batch, k.kategori, k.uraian, k.nama, k.peran, k.kode, k.kontak])));
 }
 
 /** Admin: atur pertanyaan survei (skala 1–5). Pertanyaan yang dihapus hanya dinonaktifkan agar data lama tetap terbaca. */

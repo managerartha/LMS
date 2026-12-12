@@ -56,7 +56,7 @@ const SCHEMA = [
   'nilai' => ['id_nilai', 'id_batch', 'id_user', 'isi_nilai', 'tidak_ikut', 'keterangan', 'diubah_oleh', 'diubah_pada'],
   'log' => ['id_log', 'waktu', 'id_user', 'nama', 'aksi', 'detail'],
   'pengaturan' => ['kunci', 'nilai'],
-  'survei' => ['id_respons', 'id_batch', 'kode_batch', 'jenis', 'id_hari', 'trainer', 'jawaban', 'skor', 'komentar', 'tanggal', 'waktu', 'sumber', 'pengisi'],
+  'survei' => ['id_respons', 'id_batch', 'kode_batch', 'jenis', 'id_hari', 'trainer', 'jawaban', 'skor', 'komentar', 'tanggal', 'waktu', 'sumber', 'pengisi', 'id_user', 'tanpa_nama'],
   'survei_isi' => ['id_isi', 'id_user', 'id_batch', 'jenis', 'kunci', 'waktu'],
   'soal_bank' => ['id_soal', 'id_program', 'topik', 'soal', 'opsi', 'kunci', 'pembahasan', 'aktif', 'urutan', 'dibuat_pada'],
   'simulasi' => ['id_sim', 'id_user', 'id_batch', 'id_program', 'mulai', 'mulai_detik', 'batas_waktu', 'selesai', 'soal', 'jawaban', 'ragu',
@@ -67,7 +67,7 @@ const SCHEMA = [
 
 /** Kolom berisi teks panjang (TEXT); kolom lain VARCHAR(191). */
 /** Naikkan setiap kali SCHEMA berubah: tabel/kolom baru ditambahkan otomatis tanpa memasang ulang. */
-const SCHEMA_VERSI = '17';
+const SCHEMA_VERSI = '18';
 
 const SCHEMA_TEXT = ['soal', 'opsi', 'pembahasan', 'ragu', 'jawaban', 'komentar', 'uraian', 'komponen', 'catatan_rekap', 'isi_nilai', 'isi_materi', 'setelan', 'daftar_nomor', 'batas', 'riwayat_link', 'drive_error', 'drive_url', 'catatan_pic', 'rincian', 'tanggal_custom', 'url', 'info_laporan', 'alamat', 'keterangan', 'detail', 'nilai', 'link', 'kegiatan', 'judul', 'pic_ids'];
 
