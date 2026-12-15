@@ -2001,6 +2001,18 @@ ${sertCustomHtml(d, s, admin, contoh, kurang)}
         <button class="btn" onclick="bstCetak(this, 'semua')">🖨 Unduh semua yang terbit</button>
       </div>
       <p class="small muted">Centang peserta di tabel atas untuk "Unduh yang dicentang".</p>
+    </div>` : ''}
+    ${admin && (s.bnsp.aktif || (s.custom && s.custom.aktif)) ? `
+    <div class="card">
+      <h2>🖨 Sertifikat ${s.bnsp.aktif && s.custom && s.custom.aktif ? 'BNSP & Custom' : s.bnsp.aktif ? 'BNSP' : 'Custom'} tanpa cap & tanda tangan</h2>
+      <p class="small muted">PDF sertifikat lengkap — desain, isi, nama & jabatan direktur — <b>tanpa cap dan tanpa tanda tangan</b>,
+        untuk dicetak di kertas putih polos lalu <b>ditandatangani & dicap basah</b>. Cetak di kertas <b>A4 tegak</b>.
+        Sertifikat yang diunduh peserta tetap lengkap dengan cap & tanda tangan.</p>
+      ${['bnsp', 'custom'].filter(j => s[j] && s[j].aktif).map(j => `
+      <div class="row mt" style="flex-wrap:wrap"><b style="min-width:150px">${j === 'bnsp' ? 'Sertifikat BNSP' : 'Sertifikat Custom'}</b>
+        <button class="btn primary" onclick="bstCetak(this, 'pilih', '${j}')">🖨 Unduh yang dicentang</button>
+        <button class="btn" onclick="bstCetak(this, 'semua', '${j}')">🖨 Unduh semua yang terbit</button></div>`).join('')}
+      <p class="small muted">Centang peserta di tabel atas untuk "Unduh yang dicentang".</p>
     </div>` : ''}`);
 }
 
@@ -2035,11 +2047,11 @@ function sertCustomHtml(d, s, admin, contoh, kurang) {
 }
 
 /** Admin: sertifikat BST tanpa cap (untuk dicap basah), dicetak di kertas putih polos. */
-function bstCetak(btn, aksi) {
+function bstCetak(btn, aksi, jenis) {
   const ids = aksi === 'pilih' ? $$('.st-cb:checked').map(c => c.value) : [];
   if (aksi === 'pilih' && !ids.length) return toast('Centang peserta di tabel atas terlebih dahulu.', 'error');
   busy(btn, async () => {
-    const r = await call('sertifikatCetak', { id_batch: C.batch.id_batch, id_users: ids });
+    const r = await call('sertifikatCetak', { id_batch: C.batch.id_batch, id_users: ids, jenis: jenis || 'bst' });
     simpanFile(r.nama, r.data, 'application/pdf');
   }, 'Menyiapkan…');
 }

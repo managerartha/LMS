@@ -390,22 +390,29 @@ function sertifikatUnduhSemua(array $data, array $user): array {
 /**
  * Admin: PDF sertifikat BST lengkap (desain, tanda tangan, nama & jabatan direktur) TANPA cap perusahaan,
  * dicetak di kertas putih polos lalu dicap basah. Latar: sert-<lembar>-tanpacap.jpg. id_users kosong = semua BST terbit.
+ * BNSP & Custom (jenis = bnsp|custom): latar sert-bnsp-polos.jpg — TANPA cap & TANPA tanda tangan (ditandatangani & dicap basah);
+ * kota/tanggal, nama & jabatan direktur tetap dicetak.
  * PDF untuk peserta (dengan cap) tidak berubah.
  */
 function sertifikatCetak(array $data, array $user): array {
   $b = batch_for_pic($user, (string)($data['id_batch'] ?? ''));
+  $jenis = (string)($data['jenis'] ?? 'bst');
+  if (!in_array($jenis, ['bst', 'bnsp', 'custom'], true)) throw new LmsError('Jenis sertifikat tidak dikenal.');
+  $label = $jenis === 'bst' ? 'BST' : JENIS_SERT[$jenis];
   $set = setelan_sert($b);
   $pilih = array_map('strval', (array)($data['id_users'] ?? []));
   $list = [];
   foreach (peserta_batch($b['id_batch'], false) as $u) {
     if ($pilih && !in_array($u['id_user'], $pilih, true)) continue;
-    $s = sert_of($u['id_user'], 'bst');
+    $s = sert_of($u['id_user'], $jenis);
     if ($s && $s['status'] === 'terbit') $list[] = [$u, $s];
   }
-  if (!$list) throw new LmsError($pilih ? 'Peserta yang dipilih belum punya sertifikat BST terbit.' : 'Belum ada sertifikat BST yang terbit di batch ini.');
-  log_($user, 'bst_tanpa_cap', $b['kode_batch'] . ': ' . count($list) . ' peserta');
-  $nama = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Sertifikat BST tanpa cap ' . $b['kode_batch'] . ($pilih && count($list) === 1 ? ' - ' . $list[0][0]['nama'] : '') . '.pdf');
-  return ['nama' => $nama, 'data' => base64_encode(html_ke_pdf(sert_html($b, $set, 'bst', $list, false, true), A4_DATAR))];
+  if (!$list) throw new LmsError($pilih ? "Peserta yang dipilih belum punya $label terbit." : "Belum ada $label yang terbit di batch ini.");
+  log_($user, $jenis === 'bst' ? 'bst_tanpa_cap' : $jenis . '_tanpa_cap_ttd', $b['kode_batch'] . ': ' . count($list) . ' peserta');
+  $ket = $jenis === 'bst' ? 'tanpa cap' : 'tanpa cap & ttd';
+  $nama = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Sertifikat ' . tag_sert($jenis) . ' ' . $ket . ' ' . $b['kode_batch'] . ($pilih && count($list) === 1 ? ' - ' . $list[0][0]['nama'] : '') . '.pdf');
+  $kertas = $jenis === 'bst' ? A4_DATAR : A4_TEGAK;
+  return ['nama' => $nama, 'data' => base64_encode(html_ke_pdf(sert_html($b, $set, $jenis, $list, false, true), $kertas))];
 }
 
 /** Daftar topik HSE (semua, termasuk nonaktif) beserta materinya — Admin. */
@@ -555,7 +562,7 @@ function sert_html(array $b, array $set, string $jenis, array $list, bool $prati
       $c = $set['bnsp'];
       $ttl = trim($u['tempat_lahir'] . ($u['tgl_lahir'] !== '' ? ', ' . tgl_skl($u['tgl_lahir']) : ''));
       $biru = 'color:#1f3863;';
-      $hal[] = $img('sert-bnsp.jpg') .
+      $hal[] = $img($tanpaCap ? 'sert-bnsp-polos.jpg' : 'sert-bnsp.jpg') .
         sert_teks(297.6, 268, 12, 'This is to certify that:') .
         sert_teks(297.6, 296, 12, 'Name:') .
         sert_teks(297.6, 354, 26, h_($u['nama']), 'font-weight:bold;' . $biru, 500, false, 470) .
@@ -578,7 +585,7 @@ function sert_html(array $b, array $set, string $jenis, array $list, bool $prati
       $adaTtl = $ttl !== '';
       $yJudul = $adaTtl ? 480 : 476;
       $baris = max(1, (int)ceil(mb_strlen($c['judul']) * 13 * 0.52 / 460)); // perkiraan jumlah baris judul
-      $hal[] = $img('sert-bnsp.jpg') .
+      $hal[] = $img($tanpaCap ? 'sert-bnsp-polos.jpg' : 'sert-bnsp.jpg') .
         sert_teks(297.6, 268, 12, 'This is to certify that:') .
         sert_teks(297.6, 296, 12, 'Name:') .
         sert_teks(297.6, 354, 26, h_($u['nama']), 'font-weight:bold;' . $biru, 500, false, 470) .

@@ -686,3 +686,4 @@ tidak antre → jalur Hostinger ↔ Google yang macet. Perbaikan (`bootstrap.php
 - Tempat dan tanggal lahir opsional: dicetak bila diisi, barisnya hilang bila kosong. Peserta tanpa data ini tetap bisa diterbitkan.
 - Format nomor bawaan `{no}/{kode}/TRN-ARSINDO/{bulan}/{tahun}`, bisa diubah Admin. Nama file PDF: "Sertifikat Training - <nama>.pdf". Peserta melihat label "Sertifikat <judul>".
 - BNSP, BST, dan HSE tidak berubah.
+- **Tanpa cap & tanda tangan (Admin):** kartu "🖨 Sertifikat BNSP & Custom tanpa cap & tanda tangan" memakai latar `sert-bnsp-polos.jpg`. Logo cap dan tanda tangan dihapus. Kota/tanggal, nama, dan jabatan direktur tetap dicetak. Hasilnya dicetak di kertas putih polos, lalu ditandatangani dan dicap basah. `sertifikatCetak` kini menerima `jenis` (bst/bnsp/custom; bawaan bst agar BST tetap seperti sebelumnya).
