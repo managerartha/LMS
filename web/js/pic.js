@@ -2004,16 +2004,40 @@ ${sertCustomHtml(d, s, admin, contoh, kurang)}
     </div>` : ''}
     ${admin && (s.bnsp.aktif || (s.custom && s.custom.aktif)) ? `
     <div class="card">
-      <h2>🖨 Sertifikat ${s.bnsp.aktif && s.custom && s.custom.aktif ? 'BNSP & Custom' : s.bnsp.aktif ? 'BNSP' : 'Custom'} tanpa cap & tanda tangan</h2>
-      <p class="small muted">PDF sertifikat lengkap — desain, isi, nama & jabatan direktur — <b>tanpa cap dan tanpa tanda tangan</b>,
-        untuk dicetak di kertas putih polos lalu <b>ditandatangani & dicap basah</b>. Cetak di kertas <b>A4 tegak</b>.
-        Sertifikat yang diunduh peserta tetap lengkap dengan cap & tanda tangan.</p>
+      <h2>🖨 Cetak sertifikat ${s.bnsp.aktif && s.custom && s.custom.aktif ? 'BNSP & Custom' : s.bnsp.aktif ? 'BNSP' : 'Custom'} di blanko (hardcopy)</h2>
+      <p class="small muted">PDF tanpa desain latar — hanya tulisan sertifikat dan <b>tanda tangan direktur</b>, untuk dicetak di kertas blanko
+        (blanko BNSP & Custom sama). <b>Cap dibubuhkan basah.</b> Saat mencetak pilih ukuran <b>sebenarnya / 100%</b> (bukan "sesuaikan halaman"), kertas A4 tegak.</p>
+      <ol class="small muted">
+        <li>Klik <b>Cetak uji</b>, cetak di kertas polos, tumpuk dengan blanko lalu terawang ke cahaya.</li>
+        <li>Bila tulisan kurang pas, isi geser (mm), simpan, cetak uji lagi sampai pas.</li>
+        <li>Centang peserta di tabel atas, lalu <b>Cetak yang dipilih</b> (atau cetak semua yang terbit) di kertas blanko.</li>
+      </ol>
+      <div class="grid2">
+        <div><label>Geser ke kanan (mm, minus = ke kiri)</label><input id="sb-dx" type="number" step="0.5" min="-20" max="20" value="${esc(d.blanko.dx)}"></div>
+        <div><label>Geser ke bawah (mm, minus = ke atas)</label><input id="sb-dy" type="number" step="0.5" min="-20" max="20" value="${esc(d.blanko.dy)}"></div>
+      </div>
+      <label class="check mt"><input type="checkbox" id="sb-garis" ${d.blanko.garis ? 'checked' : ''}> Cetak garis di bawah nama direktur
+        (biarkan kosong bila garis sudah ada di blanko)</label>
+      <div class="row mt"><button class="btn" onclick="sertBlanko(this, 'atur')">💾 Simpan geser</button></div>
       ${['bnsp', 'custom'].filter(j => s[j] && s[j].aktif).map(j => `
       <div class="row mt" style="flex-wrap:wrap"><b style="min-width:150px">${j === 'bnsp' ? 'Sertifikat BNSP' : 'Sertifikat Custom'}</b>
-        <button class="btn primary" onclick="bstCetak(this, 'pilih', '${j}')">🖨 Unduh yang dicentang</button>
-        <button class="btn" onclick="bstCetak(this, 'semua', '${j}')">🖨 Unduh semua yang terbit</button></div>`).join('')}
-      <p class="small muted">Centang peserta di tabel atas untuk "Unduh yang dicentang".</p>
+        <button class="btn" onclick="sertBlanko(this, 'uji', '${j}')">🧪 Cetak uji</button>
+        <button class="btn primary" onclick="sertBlanko(this, 'pilih', '${j}')">🖨 Cetak yang dipilih</button>
+        <button class="btn" onclick="sertBlanko(this, 'semua', '${j}')">🖨 Cetak semua yang terbit</button></div>`).join('')}
     </div>` : ''}`);
+}
+
+/** Admin: sertifikat BNSP/Custom versi cetak di blanko (tanpa latar), cetak uji, dan pengaturan geser. */
+function sertBlanko(btn, aksi, jenis) {
+  const atur = { dx: $('#sb-dx').value || 0, dy: $('#sb-dy').value || 0, garis: $('#sb-garis').checked };
+  const ids = aksi === 'pilih' ? $$('.st-cb:checked').map(c => c.value) : [];
+  if (aksi === 'pilih' && !ids.length) return toast('Centang peserta di tabel atas terlebih dahulu.', 'error');
+  busy(btn, async () => {
+    C.sert.blanko = await call('sertifikatBlankoAtur', atur);
+    if (aksi === 'atur') return toast('Pengaturan cetak disimpan.', 'ok');
+    const r = await call('sertifikatCetak', { id_batch: C.batch.id_batch, id_users: ids, jenis: jenis, uji: aksi === 'uji' });
+    simpanFile(r.nama, r.data, 'application/pdf');
+  }, 'Menyiapkan…');
 }
 
 /** Sertifikat Pelatihan Custom (tata letak BNSP tanpa tulisan BNSP). Diatur Admin; PIC hanya melihat ringkasannya. */

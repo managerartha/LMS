@@ -176,7 +176,7 @@ function sertifikatData(array $data, array $user): array {
       'jumlah_materi' => count(array_filter(explode("\n", $t['isi_materi'])))], topik_hse(true)),
     'kurang' => array_map(fn($j) => kurang_sert($set, $j), array_combine(array_keys(JENIS_SERT), array_keys(JENIS_SERT))),
     'contoh_nomor' => $contoh, 'periode_batch' => tanggal_batch_teks($b), 'awal' => $awal, 'akhir' => $akhir,
-    'lembaga_skl' => lembaga_skl($b), 'admin' => $user['role'] === 'admin',
+    'lembaga_skl' => lembaga_skl($b), 'admin' => $user['role'] === 'admin', 'blanko' => $user['role'] === 'admin' ? sert_blanko_atur() : null,
     'peserta' => array_map(fn($u) => ['id_user' => $u['id_user'], 'no_absen' => $u['no_absen'], 'nama' => $u['nama'], 'kode_login' => $u['kode_login'],
       'tempat_lahir' => $u['tempat_lahir'], 'tgl_lahir' => $u['tgl_lahir'],
       'sertifikat' => array_map(fn($j) => $punya[$u['id_user']][$j] ?? sert_view(null), array_combine(array_keys(JENIS_SERT), array_keys(JENIS_SERT)))], $peserta),
@@ -390,8 +390,8 @@ function sertifikatUnduhSemua(array $data, array $user): array {
 /**
  * Admin: PDF sertifikat BST lengkap (desain, tanda tangan, nama & jabatan direktur) TANPA cap perusahaan,
  * dicetak di kertas putih polos lalu dicap basah. Latar: sert-<lembar>-tanpacap.jpg. id_users kosong = semua BST terbit.
- * BNSP & Custom (jenis = bnsp|custom): latar sert-bnsp-polos.jpg — TANPA cap & TANPA tanda tangan (ditandatangani & dicap basah);
- * kota/tanggal, nama & jabatan direktur tetap dicetak.
+ * BNSP & Custom (jenis = bnsp|custom): versi CETAK DI BLANKO — tanpa latar desain, hanya tulisan + tanda tangan direktur
+ * (cap basah), digeser dx/dy mm agar pas dengan kertas blanko; uji = 1 halaman contoh + tanda pojok (seperti SKL).
  * PDF untuk peserta (dengan cap) tidak berubah.
  */
 function sertifikatCetak(array $data, array $user): array {
@@ -399,6 +399,7 @@ function sertifikatCetak(array $data, array $user): array {
   $jenis = (string)($data['jenis'] ?? 'bst');
   if (!in_array($jenis, ['bst', 'bnsp', 'custom'], true)) throw new LmsError('Jenis sertifikat tidak dikenal.');
   $label = $jenis === 'bst' ? 'BST' : JENIS_SERT[$jenis];
+  $blanko = $jenis === 'bst' ? null : sert_blanko_atur() + ['uji' => !empty($data['uji'])];
   $set = setelan_sert($b);
   $pilih = array_map('strval', (array)($data['id_users'] ?? []));
   $list = [];
@@ -407,12 +408,45 @@ function sertifikatCetak(array $data, array $user): array {
     $s = sert_of($u['id_user'], $jenis);
     if ($s && $s['status'] === 'terbit') $list[] = [$u, $s];
   }
+  if ($blanko && $blanko['uji']) { // contoh 1 halaman: peserta terbit pertama, atau peserta pertama dengan nomor sementara
+    if (!$list) {
+      if (!$set[$jenis]['aktif']) throw new LmsError($label . ' belum diaktifkan untuk batch ini.');
+      $peserta = peserta_batch($b['id_batch'], false);
+      $u = $peserta[0] ?? ['no_absen' => 1, 'nama' => 'Nama Peserta Contoh', 'tempat_lahir' => 'Yogyakarta', 'tgl_lahir' => '1990-01-01'];
+      $list = [[$u, ['daftar_nomor' => json_encode(nomor_sert($b, $set, $jenis, $u), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]]];
+    }
+    $list = [$list[0]];
+  }
   if (!$list) throw new LmsError($pilih ? "Peserta yang dipilih belum punya $label terbit." : "Belum ada $label yang terbit di batch ini.");
-  log_($user, $jenis === 'bst' ? 'bst_tanpa_cap' : $jenis . '_tanpa_cap_ttd', $b['kode_batch'] . ': ' . count($list) . ' peserta');
-  $ket = $jenis === 'bst' ? 'tanpa cap' : 'tanpa cap & ttd';
-  $nama = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Sertifikat ' . tag_sert($jenis) . ' ' . $ket . ' ' . $b['kode_batch'] . ($pilih && count($list) === 1 ? ' - ' . $list[0][0]['nama'] : '') . '.pdf');
+  log_($user, $jenis === 'bst' ? 'bst_tanpa_cap' : $jenis . '_cetak_blanko', $b['kode_batch'] . ': ' . ($blanko && $blanko['uji'] ? 'uji' : count($list) . ' peserta'));
+  $ket = $jenis === 'bst' ? 'tanpa cap ' : ($blanko['uji'] ? 'CETAK UJI ' : 'cetak blanko ');
+  $nama = preg_replace('#[\\\\/:*?"<>|]#', '-', ($blanko && $blanko['uji'] ? 'CETAK UJI Sertifikat ' . tag_sert($jenis) . ' ' : 'Sertifikat ' . tag_sert($jenis) . ' ' . $ket) .
+    $b['kode_batch'] . ($pilih && count($list) === 1 && !($blanko['uji'] ?? false) ? ' - ' . $list[0][0]['nama'] : '') . '.pdf');
   $kertas = $jenis === 'bst' ? A4_DATAR : A4_TEGAK;
-  return ['nama' => $nama, 'data' => base64_encode(html_ke_pdf(sert_html($b, $set, $jenis, $list, false, true), $kertas))];
+  return ['nama' => $nama, 'data' => base64_encode(html_ke_pdf(sert_html($b, $set, $jenis, $list, false, $jenis === 'bst', $blanko), $kertas))];
+}
+
+/** Pengaturan cetak blanko sertifikat BNSP & Custom (blanko sama): geser kanan/bawah (mm), cetak garis di bawah nama direktur. */
+function sert_blanko_atur(): array {
+  $a = json_decode(pengaturan('sert_blanko') ?: '{}', true);
+  $a = is_array($a) ? $a : [];
+  return ['dx' => (float)($a['dx'] ?? 0), 'dy' => (float)($a['dy'] ?? 0), 'garis' => (bool)($a['garis'] ?? false)];
+}
+
+/** Admin: simpan pergeseran cetak blanko sertifikat. */
+function sertifikatBlankoAtur(array $data, array $user): array {
+  $n = fn($v) => max(-20, min(20, round((float)str_replace(',', '.', (string)$v), 1)));
+  $a = ['dx' => $n($data['dx'] ?? 0), 'dy' => $n($data['dy'] ?? 0), 'garis' => !empty($data['garis'])];
+  pengaturan_simpan('sert_blanko', json_encode($a));
+  log_($user, 'sert_blanko_atur', json_encode($a));
+  return $a;
+}
+
+/** Tanda tangan direktur (tanpa logo/cap) di posisi tanda tangan latar BNSP + garis opsional, lalu tutup pembungkus geser. */
+function sert_blanko_tutup(array $c): string {
+  $ttd = 'data:image/png;base64,' . base64_encode((string)file_get_contents(__DIR__ . '/skl-ttd.png'));
+  return '<img src="' . $ttd . '" style="position:absolute;left:403.6pt;top:633.2pt;width:87.9pt;height:97.5pt">' .
+    (!empty($c['garis']) ? '<div style="position:absolute;left:363pt;top:736.5pt;width:147pt;height:0.6pt;background:#000"></div>' : '') . '</div>';
 }
 
 /** Daftar topik HSE (semua, termasuk nonaktif) beserta materinya — Admin. */
@@ -536,7 +570,7 @@ function sert_latar(string $file): string {
 }
 
 /** $list = [[pengguna, sertifikat], ...] — satu peserta = 1 / 3 / N halaman. */
-function sert_html(array $b, array $set, string $jenis, array $list, bool $pratinjau = false, bool $tanpaCap = false): string {
+function sert_html(array $b, array $set, string $jenis, array $list, bool $pratinjau = false, bool $tanpaCap = false, ?array $blanko = null): string {
   $org = org_();
   $kertas = $jenis === 'bst' ? A4_DATAR : A4_TEGAK;
   [$W, $H] = [$kertas[2], $kertas[3]];
@@ -562,7 +596,7 @@ function sert_html(array $b, array $set, string $jenis, array $list, bool $prati
       $c = $set['bnsp'];
       $ttl = trim($u['tempat_lahir'] . ($u['tgl_lahir'] !== '' ? ', ' . tgl_skl($u['tgl_lahir']) : ''));
       $biru = 'color:#1f3863;';
-      $hal[] = $img($tanpaCap ? 'sert-bnsp-polos.jpg' : 'sert-bnsp.jpg') .
+      $hal[] = ($blanko ? skl_cetak_buka($blanko, $W, $H) : $img('sert-bnsp.jpg')) .
         sert_teks(297.6, 268, 12, 'This is to certify that:') .
         sert_teks(297.6, 296, 12, 'Name:') .
         sert_teks(297.6, 354, 26, h_($u['nama']), 'font-weight:bold;' . $biru, 500, false, 470) .
@@ -576,7 +610,7 @@ function sert_html(array $b, array $set, string $jenis, array $list, bool $prati
         sert_teks(297.6, 560, 12, 'PT. Artha Safety Indonesia') .
         sert_teks(297.6, 576, 12, 'on ' . periode_en($c['mulai'], $c['selesai'])) .
         $ttd(436.5, 607, 734, tgl_en($c['selesai']), true) .
-        sert_teks(52.8, 734, 12, 'NO. ' . h_($nomor['BNSP'] ?? ''), '', 300, true) . $tanda;
+        sert_teks(52.8, 734, 12, 'NO. ' . h_($nomor['BNSP'] ?? ''), '', 300, true) . ($blanko ? sert_blanko_tutup($blanko) : '') . $tanda;
     } elseif ($jenis === 'custom') {
       // Sama dengan BNSP tanpa "Certification BNSP"; baris tempat/tanggal lahir hanya bila diisi; teks di bawah judul opsional.
       $c = $set['custom'];
@@ -585,7 +619,7 @@ function sert_html(array $b, array $set, string $jenis, array $list, bool $prati
       $adaTtl = $ttl !== '';
       $yJudul = $adaTtl ? 480 : 476;
       $baris = max(1, (int)ceil(mb_strlen($c['judul']) * 13 * 0.52 / 460)); // perkiraan jumlah baris judul
-      $hal[] = $img($tanpaCap ? 'sert-bnsp-polos.jpg' : 'sert-bnsp.jpg') .
+      $hal[] = ($blanko ? skl_cetak_buka($blanko, $W, $H) : $img('sert-bnsp.jpg')) .
         sert_teks(297.6, 268, 12, 'This is to certify that:') .
         sert_teks(297.6, 296, 12, 'Name:') .
         sert_teks(297.6, 354, 26, h_($u['nama']), 'font-weight:bold;' . $biru, 500, false, 470) .
@@ -598,7 +632,7 @@ function sert_html(array $b, array $set, string $jenis, array $list, bool $prati
         sert_teks(297.6, 560, 12, 'PT. Artha Safety Indonesia') .
         sert_teks(297.6, 576, 12, 'on ' . periode_en($c['mulai'], $c['selesai'])) .
         $ttd(436.5, 607, 734, tgl_en($c['selesai']), true) .
-        sert_teks(52.8, 734, 12, 'NO. ' . h_($nomor['TRN'] ?? ''), '', 300, true) . $tanda;
+        sert_teks(52.8, 734, 12, 'NO. ' . h_($nomor['TRN'] ?? ''), '', 300, true) . ($blanko ? sert_blanko_tutup($blanko) : '') . $tanda;
     } elseif ($jenis === 'bst') {
       $c = $set['bst'];
       [$y, $m, $d] = array_map('intval', explode('-', $c['tanggal']));
