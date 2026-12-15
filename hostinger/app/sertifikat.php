@@ -8,14 +8,18 @@
  * - Nomor: {no} = nomor absen 3 digit, {kode} = kode batch per jenis, {bulan}/{tahun} = tanggal sertifikat.
  *   Nomor dibuat saat terbit dan tetap (ditahan lalu diterbitkan lagi = nomor sama; dibatalkan = nomor dibuat ulang).
  * - PDF dibuat saat diunduh di atas latar asli desain Artha Safety (app/sert-*.jpg).
+ * - Sertifikat Pelatihan Custom (mis. awareness/inhouse): tata letak & latar sama dengan BNSP, bahasa Inggris, tanpa tulisan BNSP.
+ *   Judul, teks di bawah judul (opsional, mis. nama perusahaan) & periode diatur per batch — KHUSUS Admin.
+ *   Tempat/tanggal lahir opsional (dicetak bila diisi). Nomor: format sendiri ({no}/{kode}/TRN-ARSINDO/{bulan}/{tahun}).
  */
 
-const JENIS_SERT = ['bnsp' => 'Sertifikat BNSP', 'bst' => 'Basic Safety Training (BST)', 'hse' => 'HSE Training'];
+const JENIS_SERT = ['bnsp' => 'Sertifikat BNSP', 'bst' => 'Basic Safety Training (BST)', 'hse' => 'HSE Training', 'custom' => 'Sertifikat Pelatihan Custom'];
 const LEMBAR_BST = ['BFA' => 'Basic First Aid', 'BFF' => 'Basic Fire Fighting', 'SCBA' => 'Self Contained Breathing Apparatus'];
 const FORMAT_SERT = [
   'bnsp' => '{no}/{kode}/BNSP/ARSINDO/{bulan}/{tahun}',
   'bst' => '{no}/{kode}/{lembar}-ARSINDO/{bulan}/{tahun}',
   'hse' => '{no}/{topik}/{kode}/HSE-ARSINDO/{bulan}/{tahun}',
+  'custom' => '{no}/{kode}/TRN-ARSINDO/{bulan}/{tahun}',
 ];
 const BULAN_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const A4_TEGAK = [0, 0, 595.28, 841.89];
@@ -65,6 +69,7 @@ function setelan_sert(array $b): array {
     'bnsp' => ['aktif' => false, 'kode' => '', 'judul' => '', 'mulai' => '', 'selesai' => ''],
     'bst' => ['aktif' => false, 'kode' => '', 'tanggal' => $akhir, 'tempat_en' => '', 'tempat_id' => ''],
     'hse' => ['aktif' => !$r && $hseBawaan, 'kode' => '', 'mulai' => $awal, 'selesai' => $akhir, 'topik' => null],
+    'custom' => ['aktif' => false, 'kode' => '', 'judul' => '', 'sub' => '', 'mulai' => $awal, 'selesai' => $akhir],
   ];
   foreach ($def as $j => $d) $def[$j] = array_merge($d, is_array($s[$j] ?? null) ? $s[$j] : []);
   $def['tersimpan'] = (bool)$r;
@@ -91,7 +96,7 @@ function kurang_sert(array $set, string $jenis): array {
   $s = $set[$jenis];
   $k = [];
   if (trim($s['kode']) === '') $k[] = 'kode batch pada nomor';
-  if ($jenis === 'bnsp') {
+  if ($jenis === 'bnsp' || $jenis === 'custom') {
     if (trim($s['judul']) === '') $k[] = 'judul pelatihan';
     if ($s['mulai'] === '' || $s['selesai'] === '') $k[] = 'periode pelatihan';
   } elseif ($jenis === 'bst') {
@@ -112,6 +117,7 @@ function nomor_sert(array $b, array $set, string $jenis, array $u): array {
   $dasar = ['{no}' => sprintf('%03d', (int)$u['no_absen']), '{kode}' => trim($set[$jenis]['kode']), '{bulan}' => ROMAWI[$m - 1],
     '{bulan_angka}' => sprintf('%02d', $m), '{tahun}' => (string)$y, '{batch}' => $b['kode_batch']];
   if ($jenis === 'bnsp') return ['BNSP' => strtr($f, $dasar)];
+  if ($jenis === 'custom') return ['TRN' => strtr($f, $dasar)];
   $out = [];
   if ($jenis === 'bst') {
     foreach (LEMBAR_BST as $k => $_) $out[$k] = strtr($f, $dasar + ['{lembar}' => $k]);
@@ -130,6 +136,21 @@ function sert_view(?array $s): array {
   $n = json_decode($s['daftar_nomor'], true) ?: [];
   return ['status' => $s['status'], 'terbit' => $s['status'] === 'terbit', 'nomor' => (string)(reset($n) ?: ''), 'lembar' => count($n),
     'tgl_terbit' => $s['tgl_terbit']];
+}
+
+/** Nama jenis untuk nama file PDF. */
+function tag_sert(string $jenis): string {
+  return $jenis === 'custom' ? 'Training' : strtoupper($jenis);
+}
+
+/** Label sertifikat untuk peserta: jenis custom memakai judul pelatihannya. */
+function label_sert(array $s): string {
+  if ($s['jenis'] === 'custom') {
+    $b = row('SELECT * FROM batch WHERE id_batch = ?', [$s['id_batch']]);
+    $j = $b ? trim(setelan_sert($b)['custom']['judul']) : '';
+    return $j !== '' ? 'Sertifikat ' . $j : 'Sertifikat Training';
+  }
+  return JENIS_SERT[$s['jenis']] ?? $s['jenis'];
 }
 
 function cek_jenis(string $j): string {
@@ -191,8 +212,16 @@ function sertifikatSimpan(array $data, array $user): array {
   if (is_array($topik) && count($topik) === count(topik_hse(true)) && !array_diff(array_column(topik_hse(true), 'id_topik'), $topik)) $topik = null; // semua = ikut daftar
   $s['hse'] = ['aktif' => !empty($x['aktif']), 'kode' => $kode($x['kode'] ?? ''), 'mulai' => $tgl($x['mulai'] ?? '', 'mulai HSE'),
     'selesai' => $tgl($x['selesai'] ?? '', 'selesai HSE'), 'topik' => $topik];
-  foreach (['bnsp', 'hse'] as $j) {
-    if ($s[$j]['mulai'] !== '' && $s[$j]['selesai'] !== '' && $s[$j]['mulai'] > $s[$j]['selesai']) throw new LmsError('Periode ' . strtoupper($j) . ': tanggal mulai melewati tanggal selesai.');
+  if ($user['role'] === 'admin') {
+    $x = (array)($in['custom'] ?? []);
+    $s['custom'] = ['aktif' => !empty($x['aktif']), 'kode' => $kode($x['kode'] ?? ''), 'judul' => $teks($x['judul'] ?? '', 150),
+      'sub' => $teks($x['sub'] ?? '', 120), 'mulai' => $tgl($x['mulai'] ?? '', 'mulai sertifikat custom'),
+      'selesai' => $tgl($x['selesai'] ?? '', 'selesai sertifikat custom')];
+  } else {
+    $s['custom'] = $lama['custom']; // diatur Admin saja; PIC tidak mengubahnya
+  }
+  foreach (['bnsp', 'hse', 'custom'] as $j) {
+    if ($s[$j]['mulai'] !== '' && $s[$j]['selesai'] !== '' && $s[$j]['mulai'] > $s[$j]['selesai']) throw new LmsError('Periode ' . ($j === 'custom' ? 'sertifikat custom' : strtoupper($j)) . ': tanggal mulai melewati tanggal selesai.');
   }
   // Jenis yang sudah ada sertifikat terbit tidak bisa dimatikan (batalkan dulu).
   foreach (JENIS_SERT as $j => $label) {
@@ -215,7 +244,7 @@ function sertifikatFormat(array $data, array $user): array {
   foreach (FORMAT_SERT as $j => $def) {
     $v = trim((string)($data['format'][$j] ?? ''));
     if ($v === '') $v = $def;
-    if (!str_contains($v, '{no}')) throw new LmsError('Format nomor ' . strtoupper($j) . ' harus memuat {no}.');
+    if (!str_contains($v, '{no}')) throw new LmsError('Format nomor ' . JENIS_SERT[$j] . ' harus memuat {no}.');
     if ($j === 'bst' && !str_contains($v, '{lembar}')) throw new LmsError('Format nomor BST harus memuat {lembar} (BFA/BFF/SCBA).');
     if ($j === 'hse' && !str_contains($v, '{topik}')) throw new LmsError('Format nomor HSE harus memuat {topik}.');
     $f[$j] = mb_substr($v, 0, 120);
@@ -307,7 +336,7 @@ function sertifikatUnduh(array $data, array $user): array {
     $s = ['daftar_nomor' => json_encode(nomor_sert($b, $set, $jenis, $u), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
   }
   if ($user['role'] === 'peserta') log_($user, 'sertifikat_unduh', $jenis);
-  $nama = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Sertifikat ' . strtoupper($jenis) . ' - ' . $u['nama'] . ($pratinjau ? ' (PRATINJAU)' : '') . '.pdf');
+  $nama = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Sertifikat ' . tag_sert($jenis) . ' - ' . $u['nama'] . ($pratinjau ? ' (PRATINJAU)' : '') . '.pdf');
   return ['nama' => $nama, 'data' => base64_encode(html_ke_pdf(sert_html($b, $set, $jenis, [[$u, $s]], $pratinjau), $jenis === 'bst' ? A4_DATAR : A4_TEGAK))];
 }
 
@@ -325,7 +354,7 @@ function sertifikatUnduhSemua(array $data, array $user): array {
     if ($s && $s['status'] === 'terbit') $list[] = [$u, $s];
   }
   if (!$list) throw new LmsError('Belum ada ' . JENIS_SERT[$jenis] . ' yang terbit di batch ini.');
-  $judul = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Sertifikat ' . strtoupper($jenis) . ' ' . $b['kode_batch'] . ' - ' . $b['nama_pelatihan']);
+  $judul = preg_replace('#[\\\\/:*?"<>|]#', '-', 'Sertifikat ' . tag_sert($jenis) . ' ' . $b['kode_batch'] . ' - ' . $b['nama_pelatihan']);
   if ($jenis !== 'hse') {
     return ['selesai' => true, 'nama' => $judul . '.pdf', 'tipe' => 'application/pdf',
       'data' => base64_encode(html_ke_pdf(sert_html($b, $set, $jenis, $list), $jenis === 'bst' ? A4_DATAR : A4_TEGAK))];
@@ -416,7 +445,7 @@ function sertifikat_terbit_peserta(string $idUser): array {
 /** Ringkasan untuk Dashboard peserta. Aman bila tabel belum ada (update belum lengkap). */
 function sertifikat_ringkas(array $user): array {
   try {
-    return array_map(fn($s) => ['jenis' => $s['jenis'], 'label' => JENIS_SERT[$s['jenis']] ?? $s['jenis']], sertifikat_terbit_peserta($user['id_user']));
+    return array_map(fn($s) => ['jenis' => $s['jenis'], 'label' => label_sert($s)], sertifikat_terbit_peserta($user['id_user']));
   } catch (Throwable $e) {
     return [];
   }
@@ -424,7 +453,7 @@ function sertifikat_ringkas(array $user): array {
 
 function sertifikatSaya(array $data, array $user): array {
   wajib_peserta($user);
-  return array_map(fn($s) => ['jenis' => $s['jenis'], 'label' => JENIS_SERT[$s['jenis']] ?? $s['jenis']] + sert_view($s), sertifikat_terbit_peserta($user['id_user']));
+  return array_map(fn($s) => ['jenis' => $s['jenis'], 'label' => label_sert($s)] + sert_view($s), sertifikat_terbit_peserta($user['id_user']));
 }
 
 // ---------------------------------------------------------------- Dashboard PIC/Admin
@@ -446,7 +475,7 @@ function pengingat_sertifikat(array $b, string $fase, array $user): array {
       }
       if ($fase === 'selesai' && $t < $n) {
         $k = kurang_sert($set, $j);
-        if ($k) $p[] = pengingat_('warn', "Lengkapi data $label: " . implode(', ', $k) . '.', 'sertifikat');
+        if ($k) $p[] = pengingat_('warn', ($j === 'custom' && $user['role'] !== 'admin' ? "Admin perlu melengkapi data $label: " : "Lengkapi data $label: ") . implode(', ', $k) . '.', 'sertifikat');
         elseif ($user['role'] === 'admin') $p[] = pengingat_('warn', "$label belum diterbitkan untuk " . ($n - $t) . ' peserta.', 'sertifikat');
       }
     }
@@ -541,6 +570,28 @@ function sert_html(array $b, array $set, string $jenis, array $list, bool $prati
         sert_teks(297.6, 576, 12, 'on ' . periode_en($c['mulai'], $c['selesai'])) .
         $ttd(436.5, 607, 734, tgl_en($c['selesai']), true) .
         sert_teks(52.8, 734, 12, 'NO. ' . h_($nomor['BNSP'] ?? ''), '', 300, true) . $tanda;
+    } elseif ($jenis === 'custom') {
+      // Sama dengan BNSP tanpa "Certification BNSP"; baris tempat/tanggal lahir hanya bila diisi; teks di bawah judul opsional.
+      $c = $set['custom'];
+      $ttl = trim($u['tempat_lahir'] . ($u['tgl_lahir'] !== '' ? ', ' . tgl_skl($u['tgl_lahir']) : ''), ', ');
+      $biru = 'color:#1f3863;';
+      $adaTtl = $ttl !== '';
+      $yJudul = $adaTtl ? 480 : 476;
+      $baris = max(1, (int)ceil(mb_strlen($c['judul']) * 13 * 0.52 / 460)); // perkiraan jumlah baris judul
+      $hal[] = $img('sert-bnsp.jpg') .
+        sert_teks(297.6, 268, 12, 'This is to certify that:') .
+        sert_teks(297.6, 296, 12, 'Name:') .
+        sert_teks(297.6, 354, 26, h_($u['nama']), 'font-weight:bold;' . $biru, 500, false, 470) .
+        ($adaTtl ? sert_teks(297.6, 384, 12, 'Place, date of birth:') . sert_teks(297.6, 411, 11.5, h_($ttl), 'font-weight:bold;') : '') .
+        sert_teks(297.6, $adaTtl ? 425 : 412, 12, 'Has successfully attended') .
+        sert_teks(297.6, $adaTtl ? 453 : 444, 12, 'Training') .
+        sert_teks(297.6, $yJudul, 13, h_($c['judul']), 'font-weight:bold;' . $biru, 460) .
+        (trim($c['sub']) !== '' ? sert_teks(297.6, $yJudul + 15 * $baris + 8, 14, h_($c['sub']), 'font-weight:bold;' . $biru, 460) : '') .
+        sert_teks(297.6, 544, 12, 'Held by', 'font-style:italic;') .
+        sert_teks(297.6, 560, 12, 'PT. Artha Safety Indonesia') .
+        sert_teks(297.6, 576, 12, 'on ' . periode_en($c['mulai'], $c['selesai'])) .
+        $ttd(436.5, 607, 734, tgl_en($c['selesai']), true) .
+        sert_teks(52.8, 734, 12, 'NO. ' . h_($nomor['TRN'] ?? ''), '', 300, true) . $tanda;
     } elseif ($jenis === 'bst') {
       $c = $set['bst'];
       [$y, $m, $d] = array_map('intval', explode('-', $c['tanggal']));

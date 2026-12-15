@@ -1886,7 +1886,8 @@ async function tabSertifikat() {
 
 function renderSertifikat(v) {
   const d = C.sert, s = d.setelan, admin = d.admin;
-  const aktif = Object.keys(d.jenis).filter(j => s[j].aktif);
+  const aktif = Object.keys(d.jenis).filter(j => s[j] && s[j].aktif);
+  const ttlKolom = s.bnsp.aktif || (s.custom && s.custom.aktif);
   const topikPilih = Array.isArray(s.hse.topik) ? s.hse.topik : d.topik.map(t => t.id_topik);
   const kurang = j => d.kurang[j].length ? `<div class="alert warn small mt">Belum lengkap: ${esc(d.kurang[j].join(', '))}.</div>` : '';
   const contoh = j => `<p class="small muted">Contoh nomor: <b>${esc(d.contoh_nomor[j])}</b></p>`;
@@ -1910,6 +1911,7 @@ function renderSertifikat(v) {
           Tempat & tanggal lahir peserta wajib diisi (tabel di bawah).</p>
         ${s.bnsp.aktif ? contoh('bnsp') + kurang('bnsp') : ''}
       </div>
+${sertCustomHtml(d, s, admin, contoh, kurang)}
 
       <div class="card-sub mt">
         ${cek('bst', '🧯 Basic Safety Training — BST (3 lembar: First Aid, Fire Fighting, SCBA)')}
@@ -1958,12 +1960,12 @@ function renderSertifikat(v) {
       ${d.peserta.length ? `
       <div class="table-wrap"><table>
         <thead><tr>${admin ? '<th><input type="checkbox" onchange="$$(\'.st-cb\').forEach(c => c.checked = this.checked)"></th>' : ''}
-          <th>No</th><th>Nama</th>${s.bnsp.aktif ? '<th>Tempat lahir</th><th>Tanggal lahir</th>' : ''}
-          ${aktif.map(j => `<th>${esc(j.toUpperCase())}</th>`).join('')}</tr></thead>
+          <th>No</th><th>Nama</th>${ttlKolom ? '<th>Tempat lahir</th><th>Tanggal lahir</th>' : ''}
+          ${aktif.map(j => `<th>${j === 'custom' ? 'Custom' : esc(j.toUpperCase())}</th>`).join('')}</tr></thead>
         <tbody>${d.peserta.map((p, i) => `<tr>
           ${admin ? `<td><input type="checkbox" class="st-cb" value="${esc(p.id_user)}"></td>` : ''}
           <td>${esc(p.no_absen)}</td><td>${esc(p.nama)}</td>
-          ${s.bnsp.aktif ? `<td><input class="st-tempat" style="min-width:110px" data-id="${esc(p.id_user)}" value="${esc(p.tempat_lahir)}" placeholder="mis. Sleman"></td>
+          ${ttlKolom ? `<td><input class="st-tempat" style="min-width:110px" data-id="${esc(p.id_user)}" value="${esc(p.tempat_lahir)}" placeholder="mis. Sleman"></td>
             <td><input class="st-tgl" data-id="${esc(p.id_user)}" type="date" value="${esc(p.tgl_lahir)}"></td>` : ''}
           ${aktif.map(j => {
             const x = p.sertifikat[j];
@@ -1973,7 +1975,8 @@ function renderSertifikat(v) {
                 : `<button class="btn sm mt" onclick="sertUnduh(this, ${i}, '${j}', true)" title="Contoh sebelum terbit">👁 Pratinjau</button>`}</td>`;
           }).join('')}</tr>`).join('')}
         </tbody></table></div>` : '<div class="muted small">Belum ada peserta di batch ini.</div>'}
-      ${s.bnsp.aktif ? '<button class="btn mt" onclick="sertSimpan(this)">Simpan tempat & tanggal lahir</button>' : ''}
+      ${ttlKolom ? `<button class="btn mt" onclick="sertSimpan(this)">Simpan tempat & tanggal lahir</button>
+        ${!s.bnsp.aktif ? '<span class="small muted"> Sertifikat custom: tempat & tanggal lahir opsional — dicetak bila diisi.</span>' : ''}` : ''}
       ${admin && d.peserta.length ? `
         <div class="card-sub mt">
           <div class="row"><label class="grow">Jenis sertifikat
@@ -2001,6 +2004,36 @@ function renderSertifikat(v) {
     </div>` : ''}`);
 }
 
+/** Sertifikat Pelatihan Custom (tata letak BNSP tanpa tulisan BNSP). Diatur Admin; PIC hanya melihat ringkasannya. */
+function sertCustomHtml(d, s, admin, contoh, kurang) {
+  const c = s.custom;
+  if (!c) return '';
+  if (!admin) {
+    if (!c.aktif) return '';
+    return `<div class="card-sub mt"><b>✨ Sertifikat Pelatihan Custom</b>
+      <p class="small" style="margin:6px 0 0">${esc(c.judul || '(judul belum diisi)')}${c.sub ? ' · ' + esc(c.sub) : ''}
+        ${c.mulai && c.selesai ? ' · ' + esc(fmtTanggal(c.mulai)) + ' – ' + esc(fmtTanggal(c.selesai)) : ''}</p>
+      ${contoh('custom')}
+      <p class="small muted" style="margin:4px 0 0">🔒 Diatur oleh Admin. Setelah terbit, Anda bisa mengunduh sertifikat untuk laporan ke klien.</p></div>`;
+  }
+  return `<div class="card-sub mt">
+        <label class="check"><input type="checkbox" id="st-custom-aktif" ${c.aktif ? 'checked' : ''}> <b>✨ Sertifikat Pelatihan Custom (1 lembar, bahasa Inggris)</b>
+          <span class="admin-tag">ADMIN</span></label>
+        <div class="grid2">
+          <div><label>Kode batch pada nomor</label><input id="st-custom-kode" value="${esc(c.kode)}" placeholder="mis. A12C01"></div>
+          <div><label>Judul pelatihan</label><input id="st-custom-judul" value="${esc(c.judul)}" maxlength="150" placeholder="mis. Fire Safety Awareness"></div>
+          <div style="grid-column:1/-1"><label>Teks di bawah judul (opsional)</label>
+            <input id="st-custom-sub" value="${esc(c.sub)}" maxlength="120" placeholder="Kosongkan bila tidak perlu, mis. In-House Training PT Maju Jaya"></div>
+          <div><label>Pelatihan mulai</label><input type="date" id="st-custom-mulai" value="${esc(c.mulai)}"></div>
+          <div><label>Pelatihan selesai</label><input type="date" id="st-custom-selesai" value="${esc(c.selesai)}"></div>
+        </div>
+        <p class="small muted">Tampilan sama dengan sertifikat BNSP, tanpa tulisan "Certification BNSP". Tanggal tanda tangan = tanggal selesai.
+          Tempat & tanggal lahir <b>opsional</b>: dicetak bila diisi di tabel peserta. Kata "Training" di atas judul tetap.
+          Untuk mengecek tampilan, simpan lalu klik <b>👁 Pratinjau</b> di tabel peserta.</p>
+        ${c.aktif ? contoh('custom') + kurang('custom') : ''}
+      </div>`;
+}
+
 /** Admin: sertifikat BST tanpa cap (untuk dicap basah), dicetak di kertas putih polos. */
 function bstCetak(btn, aksi) {
   const ids = aksi === 'pilih' ? $$('.st-cb:checked').map(c => c.value) : [];
@@ -2018,6 +2051,10 @@ function sertForm() {
   Object.assign(st.bnsp, { judul: val('st-bnsp-judul'), mulai: val('st-bnsp-mulai'), selesai: val('st-bnsp-selesai') });
   Object.assign(st.bst, { tanggal: val('st-bst-tanggal'), tempat_en: val('st-bst-tempat_en'), tempat_id: val('st-bst-tempat_id') });
   Object.assign(st.hse, { mulai: val('st-hse-mulai'), selesai: val('st-hse-selesai'), topik: $$('.st-topik:checked').map(c => c.value) });
+  if ($('#st-custom-aktif')) { // hanya Admin
+    st.custom = { aktif: $('#st-custom-aktif').checked, kode: val('st-custom-kode'), judul: val('st-custom-judul'), sub: val('st-custom-sub'),
+      mulai: val('st-custom-mulai'), selesai: val('st-custom-selesai') };
+  }
   const out = { id_batch: C.batch.id_batch, setelan: st };
   if ($$('.st-tempat').length) {
     out.peserta = $$('.st-tempat').map(el => ({ id_user: el.dataset.id, tempat_lahir: el.value,
@@ -2036,7 +2073,7 @@ function sertSimpan(btn) {
 
 function sertFormat(btn) {
   const format = {};
-  ['bnsp', 'bst', 'hse'].forEach(j => { format[j] = $('#sf-' + j).value; });
+  Object.keys(C.sert.jenis).forEach(j => { if ($('#sf-' + j)) format[j] = $('#sf-' + j).value; });
   busy(btn, async () => { await call('sertifikatFormat', { format: format }); toast('Format nomor disimpan.', 'ok'); tabSertifikat(); });
 }
 

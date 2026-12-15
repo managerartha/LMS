@@ -673,3 +673,16 @@ tidak antre → jalur Hostinger ↔ Google yang macet. Perbaikan (`bootstrap.php
 - Respons sebelum skema 18 tetap tampil **Anonim (sebelum perubahan ini)**, karena saat itu peserta dijanjikan anonim.
 - Kartu **📣 Keluhan masuk** menampilkan pelapor (nama, peran, kode login, kontak) untuk batch ini, semua batch, atau keluhan umum. Keluhan lama ikut tampil karena pelapornya memang sudah tersimpan.
 - PIC tidak melihat kedua kartu, dan rute `surveiIdentitas` serta `keluhanAdmin` hanya untuk Admin. API SMM tidak berubah dan tidak mengirim identitas. Tindak lanjut keluhan tetap di SMM.
+
+## 42. Sertifikat Pelatihan Custom (awareness / inhouse)
+
+- Jenis sertifikat baru `custom`, satu lembar berbahasa Inggris. Latar dan tata letaknya sama dengan BNSP (`sert-bnsp.jpg`), tanpa baris "Certification BNSP".
+- Pengaturan per batch, **khusus Admin**:
+  - kode batch pada nomor
+  - judul pelatihan
+  - teks di bawah judul (opsional, mis. "In-House Training PT …")
+  - periode
+- PIC hanya melihat ringkasan dan bisa mengunduh sertifikat yang sudah terbit. Saat PIC menyimpan pengaturan lain, bagian custom tidak tertimpa.
+- Tempat dan tanggal lahir opsional: dicetak bila diisi, barisnya hilang bila kosong. Peserta tanpa data ini tetap bisa diterbitkan.
+- Format nomor bawaan `{no}/{kode}/TRN-ARSINDO/{bulan}/{tahun}`, bisa diubah Admin. Nama file PDF: "Sertifikat Training - <nama>.pdf". Peserta melihat label "Sertifikat <judul>".
+- BNSP, BST, dan HSE tidak berubah.
